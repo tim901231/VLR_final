@@ -310,11 +310,10 @@ C = {
     "sign": (0.99, 0.98, 0.94),
     "belt": (0.20, 0.21, 0.24), "belt_line": (0.42, 0.43, 0.47), "go": (0.32, 0.90, 0.45),
     "arch": (0.95, 0.55, 0.20),
-    "bubble": (1.0, 1.0, 1.0), "slot": (0.80, 0.80, 0.82),
-    "bar_bg": (0.20, 0.20, 0.24), "bar_fg": (0.99, 0.75, 0.22), "bar_done": (0.32, 0.90, 0.45),
     "skin": (1.0, 0.84, 0.70), "blush": (1.0, 0.62, 0.60), "hat": (1.0, 1.0, 1.0),
     "eye": (0.10, 0.08, 0.10), "shoe": (0.30, 0.22, 0.20), "apron": (0.98, 0.97, 0.94),
     "steam": (0.96, 0.96, 0.98),
+    "bar_frame": (1.0, 1.0, 1.0), "bar_bg": (0.20, 0.20, 0.24), "bar_fg": (0.99, 0.75, 0.22),
     "trunk": (0.55, 0.36, 0.22), "leaf_a": (0.30, 0.62, 0.30), "leaf_b": (0.40, 0.72, 0.32),
     "rock": (0.66, 0.66, 0.70),
     "players": [(0.24, 0.50, 0.96), (0.95, 0.36, 0.34), (0.40, 0.80, 0.36), (0.75, 0.45, 0.92)],
@@ -473,7 +472,7 @@ class Renderer3D:
             return float(np.clip(v, lo + half, hi - half))
 
         tx = clamp(xs.mean(), -1.0, W, hw, fx)
-        tz = clamp(zs.mean() + 0.15, -1.9, H + 0.4, hh, fz)  # top margin keeps pot bubbles in view
+        tz = clamp(zs.mean() + 0.15, -1.8, H + 0.4, hh, fz)  # top margin keeps pots + progress bars in view
         # blend towards the full-kitchen framing as we zoom out
         lo = min(floor_d, self._fit_dist)
         k = (dist - lo) / max(self._fit_dist - lo, 1e-6)
@@ -634,32 +633,20 @@ class Renderer3D:
             self._add(out, "cyl", _trs((x, y + 0.2, z), s=(0.34, 0.02, 0.34)), _soup_color(obj.ingredients))
             self._add(out, "sphere", _trs((x + 0.05, y + 0.215, z - 0.03), s=(0.07, 0.03, 0.07)), C["leaf"])
 
-    def _bubble(self, out, x, z, slots, progress=None, done=False):
-        """Floating speech bubble over a pot: ingredient slots + progress bar."""
+    def _progress_bar(self, out, x, z, progress):
+        """Camera-facing cooking bar above a pot (shown only while cooking)."""
         a = self._add
-        m = self._card((x, COUNTER_H + 1.0, z - 0.05))
-        n = max(len(slots), 1)
-        w = 0.24 * n + 0.08
-        a(out, "box", m @ _trs((0, 0, 0), s=(w - 0.14, 0.3, 0.02)), C["bubble"], unlit=True)
-        for sx in (-1, 1):
-            a(out, "cyl", m @ _trs((sx * (w / 2 - 0.07), 0, 0), s=(0.3, 0.02, 0.3), pitch=math.pi / 2),
-              C["bubble"], unlit=True)
-        a(out, "cone", m @ _trs((0, -0.2, 0), s=(0.12, 0.12, 0.02), roll=math.pi), C["bubble"], unlit=True)
-        for i, ing in enumerate(slots):
-            px = (i - (n - 1) / 2) * 0.24
-            col = C["slot"] if ing is None else (C["onion"] if ing == "onion" else C["tomato"])
-            a(out, "cyl", m @ _trs((px, 0, 0.015), s=(0.18, 0.02, 0.18), pitch=math.pi / 2), col, unlit=True)
-        if progress is not None:
-            bw = w - 0.06
-            a(out, "box", m @ _trs((0, -0.24, 0.01), s=(bw, 0.07, 0.02)), C["bar_bg"], unlit=True)
-            fw = max(bw * min(progress, 1.0), 1e-3)
-            a(out, "box", m @ _trs((-bw / 2 + fw / 2, -0.24, 0.02), s=(fw, 0.05, 0.02)),
-              C["bar_done"] if done else C["bar_fg"], unlit=True)
+        m = self._card((x, COUNTER_H + 0.95, z - 0.05))
+        w, h = 0.7, 0.1
+        a(out, "box", m @ _trs((0, 0, 0), s=(w + 0.06, h + 0.06, 0.02)), C["bar_frame"], unlit=True)
+        a(out, "box", m @ _trs((0, 0, 0.01), s=(w, h, 0.02)), C["bar_bg"], unlit=True)
+        fw = max(w * min(max(progress, 0.0), 1.0), 1e-3)
+        a(out, "box", m @ _trs((-w / 2 + fw / 2, 0, 0.02), s=(fw, h, 0.02)), C["bar_fg"], unlit=True)
 
     def _pot(self, out, soup, x, z, t):
         top = COUNTER_H
         ings = soup.ingredients
-        cooking, ready = soup.is_cooking, soup.is_ready
+        cooking = soup.is_cooking
         if cooking:
             flick = 0.85 + 0.15 * math.sin(t * 23.0 + x * 3)
             for k in range(6):
@@ -672,17 +659,13 @@ class Renderer3D:
         elif ings:
             bub = 0.01 * math.sin(t * 9) if cooking else 0
             self._add(out, "cyl", _trs((x, top + 0.405 + bub, z), s=(0.6, 0.02, 0.6)), _soup_color(ings))
+            if cooking:
+                self._progress_bar(out, x, z, 1.0 - soup.cook_time_remaining / max(soup.cook_time, 1))
             for i in range(3):
                 ph = (t * 0.9 + i / 3) % 1.0
                 self._add(out, "sphere",
                           _trs((x + 0.16 * math.sin(6.28 * (i * 0.37 + ph * 0.3)), top + 0.5 + ph * 0.55,
                                 z - 0.05), s=0.16 * (1 - ph) + 0.04), C["steam"])
-        if ings:
-            slots = list(ings) + [None] * max(0, 3 - len(ings))
-            prog = None
-            if cooking or ready:
-                prog = 1.0 if ready else 1.0 - soup.cook_time_remaining / max(soup.cook_time, 1)
-            self._bubble(out, x, z, slots, prog, ready)
 
     def _player(self, out, idx, pos, yaw, held, phase, moving):
         a = self._add
