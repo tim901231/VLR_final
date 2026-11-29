@@ -78,6 +78,35 @@ python -m unittest discover -s testing/ -p "*_test.py"
 
 See this [notebook](Overcooked%20Tutorial.ipynb) for a quick guide on getting started using the environment.
 
+## 3D Renderer (pixel observations) 🎥
+
+`overcooked_ai_py/visualization/renderer_3d.py` renders game states as stylised 3D images for vision-based agents. The game logic is unchanged (still the grid MDP); only the observation is rendered. It runs headless on the GPU (moderngl + EGL).
+
+<p align="center">
+  <img src="./images/renderer_3d/cramped_room_hud.png" width="49%">
+  <img src="./images/renderer_3d/follow_camera.png" width="49%">
+</p>
+
+```python
+from overcooked_ai_py.visualization.renderer_3d import Renderer3D
+
+r = Renderer3D(mdp, width=128, height=128)            # fixed camera, whole kitchen
+img = r.render(state)                                 # (H, W, 3) uint8
+img = r.render(state, prev_state, alpha=0.5)          # smooth interpolation between grid ticks
+frames = r.render_transition(prev_state, state, substeps=4)
+
+r = Renderer3D(mdp, 128, 128, camera="follow")        # camera tracks the players' midpoint
+img = r.render(state, hud={"score": 40, "time_left": 87})  # optional HUD (demo only)
+```
+
+Useful options: `ss` (supersampling), `ao`, `outline`, `pitch_deg`, `scenery`, `camera` (`"fixed"` / `"follow"`), `min_view`, `follow_smooth` (0 = memoryless; call `reset_camera()` per episode otherwise).
+
+Demo video + FPS benchmark (needs `pip install moderngl imageio-ffmpeg`):
+```
+cd scripts && python render3d_demo.py --layout cramped_room --camera follow
+```
+Outputs go to `renders/`. On an RTX 5090, a single env renders at roughly 1k fps at 128x128 and ~500 fps at 1280x720 (CPU-bound on scene construction).
+
 ## Code Structure Overview 🗺
 
 `overcooked_ai_py` contains:
