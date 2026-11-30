@@ -8,6 +8,8 @@ A small CNN (1.25M parameters, 5 MB) trained from scratch to read the Overcooked
 | `cnn8_procgen3d_224.pt` | weights: encoder + the per-tile state probe head + config |
 | `encoder.py` | standalone model definition, `load_encoder`, `to_input`, and an optional per-tile state decoder |
 | `example.py` | renders a state, runs the encoder, prints the decoded per-tile state |
+| `cnn8_follow_boxfree_224.pt` | **follow-camera, grid-unaware** model: same CNN + a query head that finds the tiles itself |
+| `example_follow.py` | renders a follow-camera frame and decodes it from the image alone (no camera, no boxes) |
 
 ```bash
 PYTHONPATH=src:. python scope2_encoder/example.py      # needs torch, torchvision, moderngl
@@ -50,10 +52,38 @@ Per kitchen on human-gameplay frames (300 frames each): chefs are found in 91-10
 weakest label (79-99%, 61% on `you_shall_not_pass`, where it also reports about one phantom chef per frame).
 Held items are small and are hidden when a chef faces away from the camera.
 
+## Follow-camera, grid-unaware model (`cnn8_follow_boxfree_224.pt`)
+The first checkpoint pools features inside each tile's box, computed from the renderer's camera. A policy is never told
+where tiles are, so this second model learns to find them itself: one learned query per grid cell (5x13) attends over the
+CNN's feature map, with no camera or box input. It was trained end to end on **follow-camera** frames
+(`Renderer3D(mdp, 224, 224, ss=2, camera="follow", follow_smooth=0.0)`) of the 10 human-gameplay training kitchens.
+
+```python
+from scope2_encoder.encoder import load_boxfree, decode_state_boxfree, to_input
+enc, head = load_boxfree("scope2_encoder/cnn8_follow_boxfree_224.pt")
+fmap = enc.eval()(to_input(img))                     # (B, 256, 28, 28) -> policy input
+state = decode_state_boxfree(enc, head.eval(), img, grid)   # optional per-tile readout from the image alone
+```
+
+| Test (no boxes given) | Score | Chefs on the right tile |
+|---|---|---|
+| Follow camera, training kitchens (new games) | **0.975** | 100% |
+| Fixed camera (never seen), training kitchens | 0.796 | 78% |
+| Follow camera, held-out kitchens | 0.599 | 43% |
+
+(These are the scores of this file. The run in report v3 used the same settings and scored 0.968 / 0.817 / 0.620; the
+difference is GPU run-to-run noise. 18 MB: the 1.25M-param CNN plus a 3-layer transformer query head.)
+
+Why it matters: a grid-unaware model trained on the *fixed* camera collapses on follow frames (CNN 0.375, raw pixels
+0.339), because it learns where tiles sit in its training view. Training on the moving camera fixes this, and the CNN
+learns the most camera-general localisation (0.817 on the fixed camera, vs. DINOv3 0.626, raw pixels 0.497).
+Limit: only 10 training kitchens, so unseen kitchens are weak (~0.6). Train with procedural kitchens before relying
+on it for new layouts. Report v3, section 5.
+
 ## Known limits
 - Trained with 2 chefs: the per-tile "player" output only knows p0/p1. The feature map itself should still be useful
   with 4 chefs, but it has not been tested on 4-chef frames.
-- Fixed camera, 224x224 only (see above).
+- `cnn8_procgen3d_224.pt`: fixed camera, 224x224 only (see above). `cnn8_follow_boxfree_224.pt`: follow camera, 10 kitchens.
 - Random states are evenly distributed, unlike real play; fine-tuning on gameplay frames should help.
 
 Source: scope-2 study, branch `scope2-state-probe` of the scope-2 fork (`state_probe/`, run
