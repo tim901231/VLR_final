@@ -90,22 +90,42 @@ See this [notebook](Overcooked%20Tutorial.ipynb) for a quick guide on getting st
 ```python
 from overcooked_ai_py.visualization.renderer_3d import Renderer3D
 
-r = Renderer3D(mdp, width=128, height=128)            # fixed camera, whole kitchen
+r = Renderer3D(mdp, width=128, height=128)            # camera follows the players' midpoint
 img = r.render(state)                                 # (H, W, 3) uint8
 img = r.render(state, prev_state, alpha=0.5)          # smooth interpolation between grid ticks
 frames = r.render_transition(prev_state, state, substeps=4)
-
-r = Renderer3D(mdp, 128, 128, camera="follow")        # camera tracks the players' midpoint
 img = r.render(state, hud={"score": 40, "time_left": 87})  # optional HUD (demo only)
+
+r = Renderer3D(mdp, 128, 128, device="cpu")           # software rendering (Mesa llvmpipe), no GPU
 ```
 
-Useful options: `ss` (supersampling), `ao`, `outline`, `pitch_deg`, `scenery`, `camera` (`"fixed"` / `"follow"`), `min_view`, `follow_smooth` (0 = memoryless; call `reset_camera()` per episode otherwise).
+Useful options: `ss` (supersampling), `ao`, `outline`, `pitch_deg`, `scenery`, `camera` (`"follow"` default, `"fixed"` = whole kitchen), `min_view`, `follow_smooth` (0 = memoryless; call `reset_camera()` per episode otherwise), `device` (`"gpu"` default, `"cpu"`; or set `OVERCOOKED_RENDER_DEVICE`).
+
+Legibility aids for vision models (off by default): `grid_lines=True` outlines each floor cell,
+`facing_marker=True` floats an arrow in the chef's colour above the head pointing where it faces,
+`held_icon=True` repeats the held item, enlarged, above the head. `pitch_deg=90` gives a straight
+top-down view (cell positions are unambiguous); the combination is the easiest to read:
+`Renderer3D(mdp, camera="fixed", pitch_deg=90, grid_lines=True, facing_marker=True, held_icon=True)`.
+
+All renderers in a process share one headless EGL context, so several envs per process are fine. Use the `spawn` (or `forkserver`) start method for subprocess vector envs, or create renderers only inside the workers.
 
 Demo video + FPS benchmark (needs `pip install moderngl imageio-ffmpeg`):
 ```
 cd scripts && python render3d_demo.py --layout cramped_room --camera follow
 ```
-Outputs go to `renders/`. On an RTX 5090, a single env renders at roughly 1k fps at 128x128 and ~500 fps at 1280x720 (CPU-bound on scene construction).
+Outputs go to `renders/`.
+
+Parallel throughput (env step + 128x128 render, `ss=2`, follow camera, Ryzen 9 7950X + RTX 5090):
+
+| device | 1 worker | 16 workers (total) |
+|---|---|---|
+| GPU (EGL) | ~2.8k fps | ~9k fps (plateaus from ~4 workers) |
+| CPU (llvmpipe, 1 thread/worker) | ~35 fps | ~290 fps (~410 with `ss=1`) |
+
+```
+python scripts/bench_parallel.py --workers 1 4 8 16            # GPU
+python scripts/bench_parallel.py --device cpu --lp-threads 1    # CPU
+```
 
 ## Code Structure Overview 🗺
 

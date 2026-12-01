@@ -15,9 +15,53 @@ per mesh type per pass.
 """
 
 import math
+import os
 
 import moderngl
 import numpy as np
+
+_SHARED_CTX = {}  # pid -> (device, moderngl context)
+_MESA_EGL_VENDOR = "/usr/share/glvnd/egl_vendor.d/50_mesa.json"
+
+
+def _cpu_context():
+    """Mesa llvmpipe (pure software) EGL context. Must be the first EGL use in
+    the process: glvnd picks the vendor library when libEGL is first loaded."""
+    os.environ.setdefault("__EGL_VENDOR_LIBRARY_FILENAMES", _MESA_EGL_VENDOR)
+    os.environ.setdefault("EGL_PLATFORM", "surfaceless")
+    for idx in range(8):
+        try:
+            ctx = moderngl.create_standalone_context(backend="egl", device_index=idx)
+        except Exception as e:  # noqa: BLE001  (unusable device / index past the end)
+            if "found" in str(e):
+                break
+            continue
+        if "llvmpipe" in ctx.info["GL_RENDERER"]:
+            return ctx
+        ctx.release()
+    raise RuntimeError("no llvmpipe EGL device found (is Mesa installed?)")
+
+
+def shared_context(device=None):
+    """One headless EGL context per process, shared by all renderers in it.
+
+    device: "gpu" (default EGL device, e.g. NVIDIA) or "cpu" (Mesa llvmpipe
+    software rendering). Defaults to $OVERCOOKED_RENDER_DEVICE or "gpu".
+
+    moderngl does not switch the current GL context per call, so several
+    renderers with their own contexts in one process would write into each
+    other's buffers. Keyed by pid so a forked child creates a fresh context
+    instead of reusing the parent's (EGL contexts do not survive fork)."""
+    device = device or os.environ.get("OVERCOOKED_RENDER_DEVICE", "gpu")
+    assert device in ("gpu", "cpu"), device
+    pid = os.getpid()
+    if pid not in _SHARED_CTX:
+        ctx = _cpu_context() if device == "cpu" else moderngl.create_standalone_context(backend="egl")
+        _SHARED_CTX[pid] = (device, ctx)
+    have, ctx = _SHARED_CTX[pid]
+    if have != device:
+        raise RuntimeError(f"this process already renders on {have!r}; one device per process")
+    return ctx
 
 # ==========================================================================
 # Procedural meshes: float32 arrays of (pos.xyz, normal.xyz), unit-sized.
@@ -112,8 +156,13 @@ def _T(t):
 
 
 def _trs(t=(0, 0, 0), yaw=0.0, s=(1, 1, 1), pitch=0.0, roll=0.0):
-    if np.isscalar(s):
+    if not isinstance(s, (tuple, list, np.ndarray)):
         s = (s, s, s)
+    if pitch == 0.0 and roll == 0.0:  # fast path: yaw + scale + translate
+        c, si = math.cos(yaw), math.sin(yaw)
+        sx, sy, sz = s
+        return np.array([[c * sx, 0.0, si * sz, t[0]], [0.0, sy, 0.0, t[1]],
+                         [-si * sx, 0.0, c * sz, t[2]], [0.0, 0.0, 0.0, 1.0]])
     m = _ry(yaw) @ _rx(pitch) @ _rz(roll) @ np.diag([s[0], s[1], s[2], 1.0])
     m[:3, 3] = t
     return m
@@ -124,6 +173,8 @@ def _look_at(eye, target, up=(0, 1, 0)):
     f = target - eye
     f /= np.linalg.norm(f)
     r = np.cross(f, up)
+    if np.linalg.norm(r) < 1e-6:  # looking straight down (pitch 90): screen-up = -z (away from camera row 0)
+        r = np.cross(f, (0.0, 0.0, -1.0))
     r /= np.linalg.norm(r)
     u = np.cross(r, f)
     m = np.eye(4)
@@ -298,7 +349,7 @@ C = {
     "sky": (0.55, 0.78, 0.92),
     "grass": (0.47, 0.73, 0.33), "grass2": (0.40, 0.65, 0.29),
     "stone": (0.70, 0.64, 0.60), "stone_dark": (0.55, 0.50, 0.48),
-    "tile_a": (0.97, 0.93, 0.83), "tile_b": (0.90, 0.85, 0.74), "grout": (0.62, 0.55, 0.50),
+    "tile_a": (0.97, 0.93, 0.83), "tile_b": (0.90, 0.85, 0.74), "grout": (0.62, 0.55, 0.50), "grid_line": (0.33, 0.30, 0.30),
     "cab": (0.27, 0.55, 0.68), "cab_panel": (0.36, 0.66, 0.79), "handle": (0.93, 0.93, 0.95),
     "wood_top": (0.90, 0.63, 0.37), "wood_edge": (0.66, 0.42, 0.24),
     "steel": (0.42, 0.44, 0.49), "burner": (0.16, 0.16, 0.19), "flame": (1.0, 0.50, 0.12),
@@ -342,23 +393,31 @@ def _soup_color(ingredients):
 class Renderer3D:
     def __init__(self, mdp, width=128, height=128, ss=2, shadow_res=None,
                  pitch_deg=60.0, fov_deg=30.0, ao=0.75, outline=1.0,
-                 scenery=True, ctx=None, seed=0, camera="fixed", min_zoom=0.6, min_view=(7.0, 5.5),
-                 follow_margin=1.8, follow_smooth=0.0):
+                 scenery=True, ctx=None, seed=0, device=None, camera="follow", min_zoom=0.6, min_view=(7.0, 5.5),
+                 follow_margin=1.8, follow_smooth=0.0, grid_lines=False, facing_marker=False,
+                 held_icon=False):
         """camera: "fixed" frames the whole kitchen; "follow" centres on the
         players' midpoint and zooms with their spread (between min_zoom * the
         full-kitchen distance and the full-kitchen distance). follow_smooth in
         [0, 1) adds lag across consecutive render() calls (0 = memoryless, so
         the image depends only on the state(s) passed in); call
-        reset_camera() at episode start when using lag."""
+        reset_camera() at episode start when using lag.
+
+        Legibility aids for vision models (all off by default, so the default
+        look is unchanged): grid_lines draws thin cell borders on the floor;
+        facing_marker draws a flat arrow in the chef's colour on the floor in
+        front of each chef; held_icon repeats the held item, enlarged, above the
+        chef's head. pitch_deg=90 gives a straight top-down view."""
         self.mdp = mdp
         self.width, self.height, self.ss = width, height, ss
         self.ao, self.outline, self.scenery = ao, outline, scenery
         assert camera in ("fixed", "follow")
         self.camera, self.min_zoom, self.min_view = camera, min_zoom, min_view
         self.follow_margin, self.follow_smooth = follow_margin, follow_smooth
+        self.grid_lines, self.facing_marker, self.held_icon = grid_lines, facing_marker, held_icon
         self._cam = None
         self.seed = seed
-        self.ctx = ctx or moderngl.create_standalone_context(backend="egl")
+        self.ctx = ctx or shared_context(device)
         ctx = self.ctx
 
         self.prog = ctx.program(vertex_shader=_GEO_VS, fragment_shader=_GEO_FS)
@@ -398,8 +457,12 @@ class Renderer3D:
         self.shadow_fbo = ctx.framebuffer(depth_attachment=self.shadow_tex)
 
         self._setup_camera(pitch_deg, fov_deg)
-        self._static = {k: np.asarray(v, dtype="f4").reshape(-1, 20)
+        self._player_tmpl, self._item_cache = {}, {}
+        self._static = {k: (np.concatenate(v) if v else np.zeros((0, 20), "f4"))
                         for k, v in self._build_static().items()}
+        for name in MESHES:
+            if len(self._static[name]):
+                self.inst_buf[name].write(self._static[name].tobytes())
 
     # ================================================================ camera
     def _setup_camera(self, pitch_deg, fov_deg):
@@ -496,7 +559,21 @@ class Renderer3D:
     # ================================================================ helpers
     @staticmethod
     def _add(out, mesh, m, color, unlit=False):
-        out[mesh].append(np.concatenate([m.T.ravel(), color, [1.0 if unlit else 0.0]]))
+        row = np.empty((1, 20), dtype="f4")
+        row[0, :16] = m.T.ravel()
+        row[0, 16:19] = color
+        row[0, 19] = 1.0 if unlit else 0.0
+        out[mesh].append(row)
+
+    @staticmethod
+    def _rows(mats, colors, unlit):
+        """Batch version of _add: (k,4,4) matrices -> (k,20) instance rows."""
+        k = len(mats)
+        rows = np.empty((k, 20), dtype="f4")
+        rows[:, :16] = mats.transpose(0, 2, 1).reshape(k, 16)
+        rows[:, 16:19] = colors
+        rows[:, 19] = unlit
+        return rows
 
     def _card(self, center):
         """Frame for a camera-facing card (local x right, y up, +z towards camera)."""
@@ -594,6 +671,11 @@ class Renderer3D:
                             jit = rng.uniform(-0.015, 0.015)
                             col = tuple(np.clip(np.array(C["tile_a"] if k else C["tile_b"]) + jit, 0, 1))
                             a(out, "box", _trs((x + i, 0.005, y + j), s=(0.47, 0.02, 0.47)), col)
+                    if self.grid_lines:  # one cell = one outlined square (the 2x2 tiles alone read as 4 cells)
+                        g = C["grid_line"]
+                        for d in (-0.5, 0.5):
+                            a(out, "box", _trs((x + d, 0.018, y), s=(0.05, 0.01, 1.0)), g, True)
+                            a(out, "box", _trs((x, 0.018, y + d), s=(1.0, 0.01, 0.05)), g, True)
                     continue
                 self._counter(out, x, y, t)
                 if t == "P":
@@ -616,22 +698,30 @@ class Renderer3D:
                     for i in range(5):
                         self._plate(out, x + 0.01 * ((i % 2) * 2 - 1), top + i * 0.06, y)
                 elif t == "S":
+                    a(out, "box", _trs((x, top + 0.004, y), s=(0.9, 0.006, 0.9)), C["belt"])
+                    yb = top + 0.016  # arrow pointing "out" (towards -z, the back of the hatch)
+                    a(out, "box", _trs((x, yb, y + 0.12), s=(0.12, 0.01, 0.36)), C["go"], unlit=True)
+                    for sgn in (-1, 1):
+                        a(out, "box", _trs((x + sgn * 0.09, yb, y - 0.1), sgn * math.pi / 4, (0.12, 0.01, 0.3)),
+                          C["go"], unlit=True)
                     for sx in (-0.46, 0.46):
                         a(out, "box", _trs((x + sx, top + 0.45, y - 0.42), s=(0.08, 0.9, 0.08)), C["arch"])
                     a(out, "box", _trs((x, top + 0.92, y - 0.42), s=(1.0, 0.12, 0.12)), C["arch"])
         return out
 
     # ================================================================ dynamic scene
-    def _item(self, out, obj, x, y, z):
+    def _item(self, out, obj, x, y, z, s=1.0):
         if obj.name in ("onion", "tomato"):
-            self._ingredient(out, obj.name, x, y, z)
+            self._ingredient(out, obj.name, x, y, z, s)
         elif obj.name == "dish":
-            self._plate(out, x, y, z)
+            self._plate(out, x, y, z, s)
         elif obj.name == "soup":
-            self._plate(out, x, y, z)
-            self._add(out, "bowl", _trs((x, y + 0.13, z), s=(0.38, 0.16, 0.38)), C["plate"])
-            self._add(out, "cyl", _trs((x, y + 0.2, z), s=(0.34, 0.02, 0.34)), _soup_color(obj.ingredients))
-            self._add(out, "sphere", _trs((x + 0.05, y + 0.215, z - 0.03), s=(0.07, 0.03, 0.07)), C["leaf"])
+            self._plate(out, x, y, z, s)
+            self._add(out, "bowl", _trs((x, y + 0.13 * s, z), s=(0.38 * s, 0.16 * s, 0.38 * s)), C["plate"])
+            self._add(out, "cyl", _trs((x, y + 0.2 * s, z), s=(0.34 * s, 0.02 * s, 0.34 * s)),
+                      _soup_color(obj.ingredients))
+            self._add(out, "sphere", _trs((x + 0.05 * s, y + 0.215 * s, z - 0.03 * s), s=(0.07 * s, 0.03 * s, 0.07 * s)),
+                      C["leaf"])
 
     def _progress_bar(self, out, x, z, progress):
         """Camera-facing cooking bar above a pot (shown only while cooking)."""
@@ -667,34 +757,62 @@ class Renderer3D:
                           _trs((x + 0.16 * math.sin(6.28 * (i * 0.37 + ph * 0.3)), top + 0.5 + ph * 0.55,
                                 z - 0.05), s=0.16 * (1 - ph) + 0.04), C["steam"])
 
+    @staticmethod
+    def _player_template(idx):
+        """Rigid body parts of a chef in its local frame, grouped by mesh:
+        {mesh: (local (k,4,4), colors (k,3), unlit (k,))}."""
+        col = C["players"][idx % len(C["players"])]
+        parts = [
+            ("cyl", (0, 0.27, 0), (0.56, 0.34, 0.5), col, 0),
+            ("sphere", (0, 0.45, 0), (0.56, 0.2, 0.5), col, 0),
+            ("box", (0, 0.25, 0.245), (0.3, 0.3, 0.02), C["apron"], 0),
+            ("sphere", (0, 0.8, 0.0), (0.52, 0.48, 0.48), C["skin"], 0),
+            ("cyl", (0, 1.03, -0.01), (0.36, 0.12, 0.36), C["hat"], 0),
+        ]
+        for sx in (-0.09, 0.09):
+            parts.append(("sphere", (sx, 0.83, 0.225), (0.065, 0.1, 0.04), C["eye"], 1))
+            parts.append(("sphere", (sx * 1.75, 0.75, 0.2), (0.08, 0.045, 0.03), C["blush"], 1))
+        for hx, hy, hs in ((-0.1, 1.15, 0.24), (0.1, 1.15, 0.24), (0.0, 1.2, 0.28)):
+            parts.append(("sphere", (hx, hy, -0.02), (hs, hs * 0.9, hs), C["hat"], 0))
+        tmpl = {}
+        for mesh in MESHES:
+            ps = [p for p in parts if p[0] == mesh]
+            if ps:
+                tmpl[mesh] = (np.stack([_trs(t, s=sc) for _, t, sc, _, _ in ps]),
+                              np.array([c for *_, c, _ in ps], dtype="f4"),
+                              np.array([u for *_, u in ps], dtype="f4"))
+        return tmpl
+
     def _player(self, out, idx, pos, yaw, held, phase, moving):
         a = self._add
-        col = C["players"][idx % len(C["players"])]
         bob = abs(math.sin(phase * math.pi)) * 0.05 if moving else 0.0
         lean = 0.14 if moving else 0.0
         root = _T((pos[0], bob, pos[1])) @ _ry(yaw) @ _rx(lean)
 
-        def P(t, s, mesh, color, unlit=False, **kw):
-            a(out, mesh, root @ _trs(t, s=s, **kw), color, unlit)
+        def P(t, s, mesh, color, unlit=False):
+            a(out, mesh, root @ _trs(t, s=s), color, unlit)
 
+        if idx not in self._player_tmpl:
+            self._player_tmpl[idx] = self._player_template(idx)
+        for mesh, (local, cols, unlit) in self._player_tmpl[idx].items():
+            out[mesh].append(self._rows(root @ local, cols, unlit))
+
+        if self.facing_marker:  # flat arrow just above the hat, pointing where the chef faces
+            base = _T((pos[0], 1.4 + bob, pos[1])) @ _ry(yaw)
+            col = C["players"][idx % len(C["players"])]
+            a(out, "box", base @ _trs((0, 0, 0.22), s=(0.12, 0.03, 0.4)), col, True)
+            a(out, "cone", base @ _trs((0, 0, 0.56), s=(0.4, 0.28, 0.03), pitch=math.pi / 2), col, True)
         step = math.sin(phase * math.pi * 2) * 0.12 if moving else 0.0
         for sx, st in ((-0.11, step), (0.11, -step)):
             P((sx, 0.05, st), (0.15, 0.1, 0.22), "sphere", C["shoe"])
-        P((0, 0.27, 0), (0.56, 0.34, 0.5), "cyl", col)
-        P((0, 0.45, 0), (0.56, 0.2, 0.5), "sphere", col)
-        P((0, 0.25, 0.245), (0.3, 0.3, 0.02), "box", C["apron"])
-        P((0, 0.8, 0.0), (0.52, 0.48, 0.48), "sphere", C["skin"])
-        for sx in (-0.09, 0.09):
-            P((sx, 0.83, 0.225), (0.065, 0.1, 0.04), "sphere", C["eye"], True)
-            P((sx * 1.75, 0.75, 0.2), (0.08, 0.045, 0.03), "sphere", C["blush"], True)
-        P((0, 1.03, -0.01), (0.36, 0.12, 0.36), "cyl", C["hat"])
-        for hx, hy, hs in ((-0.1, 1.15, 0.24), (0.1, 1.15, 0.24), (0.0, 1.2, 0.28)):
-            P((hx, hy, -0.02), (hs, hs * 0.9, hs), "sphere", C["hat"])
         if held is not None:
             for sx in (-0.17, 0.17):
                 P((sx, 0.42, 0.3), (0.12, 0.12, 0.12), "sphere", C["skin"])
             w = root @ np.array([0, 0.36, 0.4, 1.0])
             self._item(out, held, w[0], w[1], w[2])
+            if self.held_icon:  # enlarged copy floating above the hat
+                self._item(out, held, pos[0], (1.6 if self.facing_marker else 1.45) + bob, pos[1],
+                           1.6 if self.pitch < math.radians(75) else 1.15)
         else:
             swing = step * 0.6
             for sx, sw in ((-0.3, swing), (0.3, -swing)):
@@ -709,20 +827,21 @@ class Renderer3D:
             if (x, y) in pots and obj.name == "soup":
                 self._pot(out, obj, x, y, t)
             else:
-                self._item(out, obj, x, COUNTER_H, y)
+                key = (obj.name, tuple(obj.ingredients) if obj.name == "soup" else (), x, y)
+                rows = self._item_cache.get(key)
+                if rows is None:
+                    tmp = {k: [] for k in MESHES}
+                    self._item(tmp, obj, x, COUNTER_H, y)
+                    rows = {k: np.concatenate(v) for k, v in tmp.items() if v}
+                    self._item_cache[key] = rows
+                for k, v in rows.items():
+                    out[k].append(v)
         # conveyor on serving tiles
         for (x, y) in self.mdp.get_serving_locations():
-            self._add(out, "box", _trs((x, COUNTER_H + 0.004, y), s=(0.9, 0.006, 0.9)), C["belt"])
             for k in range(4):
                 off = ((k / 4 + t * 0.6) % 1.0) - 0.5
                 self._add(out, "box", _trs((x, COUNTER_H + 0.009, y + off * 0.86), s=(0.86, 0.006, 0.05)),
                           C["belt_line"])
-            # arrow pointing "out" (towards -z, the back of the hatch)
-            yb = COUNTER_H + 0.016
-            self._add(out, "box", _trs((x, yb, y + 0.12), s=(0.12, 0.01, 0.36)), C["go"], unlit=True)
-            for sgn in (-1, 1):
-                self._add(out, "box", _trs((x + sgn * 0.09, yb, y - 0.1), sgn * math.pi / 4, (0.12, 0.01, 0.3)),
-                          C["go"], unlit=True)
         for i, p in enumerate(state.players):
             q = prev.players[i] if prev is not None else p
             (x0, z0), (x1, z1) = q.position, p.position
@@ -739,7 +858,7 @@ class Renderer3D:
     def render(self, state, prev_state=None, alpha=1.0, t=None, hud=None):
         """Return an (H, W, 3) uint8 image. alpha in [0, 1] interpolates from
         prev_state (alpha=0) to state (alpha=1). `t` drives idle animations
-        (defaults to the timestep). `hud` = {"score": int, "time_left": sec}
+        (defaults to the timestep). `hud` = {"score": int, "time_left": sec, "orders": OrderQueue.view(t) (optional)}
         draws a 2D overlay (orders come from state.all_orders)."""
         if t is None:
             t = state.timestep + alpha
@@ -750,13 +869,14 @@ class Renderer3D:
         ctx = self.ctx
         counts = {}
         for name in MESHES:
-            d = np.asarray(dyn[name], dtype="f4").reshape(-1, 20)
-            data = np.concatenate([self._static[name], d]) if len(d) else self._static[name]
-            counts[name] = len(data)
-            if len(data) > self.max_inst:
-                raise ValueError("too many instances")
-            if len(data):
-                self.inst_buf[name].write(data.tobytes())
+            ns = len(self._static[name])
+            counts[name] = ns
+            if dyn[name]:
+                d = np.concatenate(dyn[name])
+                counts[name] = ns + len(d)
+                if counts[name] > self.max_inst:
+                    raise ValueError("too many instances")
+                self.inst_buf[name].write(d.tobytes(), offset=ns * 80)
 
         ctx.enable(moderngl.DEPTH_TEST)
         ctx.disable(moderngl.CULL_FACE)
@@ -825,8 +945,15 @@ def draw_hud(img, state, hud):
     head = to255((0.27, 0.55, 0.68))
 
     x = S(18)
-    for order in list(getattr(state, "all_orders", []))[:4]:
-        ings = list(order.ingredients) if hasattr(order, "ingredients") else list(order)
+    # hud["orders"] (timed queue, see mdp/order_queue.py): [{"recipe": [...], "left": 0..1}]
+    # draws a draining time bar under each ticket; otherwise the static recipe list is shown.
+    timed = hud.get("orders")
+    orders = timed if timed is not None else list(getattr(state, "all_orders", []))
+    for order in orders[:4]:
+        if isinstance(order, dict):
+            ings, left = list(order["recipe"]), float(order["left"])
+        else:
+            ings, left = (list(order.ingredients) if hasattr(order, "ingredients") else list(order)), None
         cw = S(36 + 34 * len(ings))
         _rrect(img, (x + S(3), S(21)), (x + cw + S(3), S(111)), S(14), (0, 0, 0))
         _rrect(img, (x, S(18)), (x + cw, S(108)), S(14), (250, 247, 240))
@@ -838,6 +965,10 @@ def draw_hud(img, state, hud):
             cx = x + S(35 + 34 * i)
             cv2.circle(img, (cx, S(80)), S(13), col, -1, cv2.LINE_AA)
             cv2.circle(img, (cx, S(80)), S(13), ink, max(1, S(2)), cv2.LINE_AA)
+        if left is not None:
+            col = (82, 196, 106) if left > 0.5 else (245, 184, 61) if left > 0.25 else (255, 90, 79)
+            cv2.rectangle(img, (x + S(8), S(96)), (x + cw - S(8), S(103)), (228, 221, 208), -1)
+            cv2.rectangle(img, (x + S(8), S(96)), (x + S(8) + int((cw - S(16)) * left), S(103)), col, -1)
         x += cw + S(14)
 
     if "time_left" in hud:
