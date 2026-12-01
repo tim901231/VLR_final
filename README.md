@@ -107,6 +107,68 @@ cd scripts && python render3d_demo.py --layout cramped_room --camera follow
 ```
 Outputs go to `renders/`. On an RTX 5090, a single env renders at roughly 1k fps at 128x128 and ~500 fps at 1280x720 (CPU-bound on scene construction).
 
+## RL training + demonstration data (`overcooked_rl`) 🏋️
+
+`src/overcooked_rl` adds a PyTorch PPO self-play trainer, a scripted expert, a turn-based play tool and a trajectory format. Install with the `rl` extra (torch 2.7; conflicts with the TF-based `harl` extra):
+
+```
+uv sync --extra rl
+uv run python -m pytest testing/overcooked_rl_test.py -q
+```
+
+The env wrapper (`envs.py`) exposes both chefs at once: one shared policy acts for both from egocentric observations: `featurized` (96-d vector, MLP), `lossless` (W×H×26 grid, small CNN) or `pixels` (64×64 RGB from the 3D renderer, Nature-CNN). For pixels, chef *i*'s image is rendered with chef *i* drawn as player 0, so "me" is always the blue chef (2 renders per step, ~1.8k env steps/s on 8 CPUs). By default it uses `old_dynamics=True` (soup auto-cooks at 3 onions, as in the 2019 benchmark); pass `--old-dynamics false` / `--new-dynamics` for the INTERACT-to-cook variant.
+
+**PPO (sparse team reward by default)**
+```
+uv run python -m overcooked_rl.ppo --layout cramped_room --reward sparse --total-timesteps 5000000
+uv run python -m overcooked_rl.ppo --layout cramped_room --reward sparse --obs-type lossless          # grid CNN
+uv run python -m overcooked_rl.ppo --layout cramped_room --reward sparse --obs-type pixels            # visual
+uv run python -m overcooked_rl.ppo --layout counter_circuit_o_1order --reward shaped        # annealed shaping
+uv run python -m overcooked_rl.ppo --layout ... --init-from runs/bc_x/bc.pt                # warm start from BC
+uv run python -m overcooked_rl.evaluate --policy runs/<run>/best.pt --episodes 20 --video eval.mp4
+```
+Runs log to `runs/<name>/` (tensorboard, `metrics.jsonl`, `best.pt`, `latest.pt`, 3D eval video). Sparse PPO solves cramped_room (240 = 12 soups/episode) in ~1.5M env steps (~3 min on 8 CPUs).
+
+**Division of labour: macro actions, MAPPO, idle penalty**
+```
+# the policy picks one of 7 sub-tasks per chef (get onion/dish, put onion, get soup, serve, place, wait);
+# the scripted planner's motion code walks there; a chef decides again when its sub-task ends (semi-MDP)
+uv run python -m overcooked_rl.ppo --layout coordination_ring --level subtask --num-steps 256 --total-timesteps 3000000
+uv run python -m overcooked_rl.ppo --layout coordination_ring --level subtask --critic central   # MAPPO critic
+uv run python -m overcooked_rl.ppo --layout coordination_ring --level subtask --idle-penalty 0.05
+# less hand-written structure: each chef plans its own path, no action masks, or "walk to tile k and interact"
+uv run python -m overcooked_rl.ppo --layout coordination_ring --level subtask --planner decentral --subtask-mask false
+uv run python -m overcooked_rl.ppo --layout coordination_ring --level tile --planner decentral --subtask-mask false
+```
+With the sparse reward and one seed, sub-task PPO beat the scripted planner (same motion code) on forced_coordination (314 vs 211), coordination_ring (326 vs 220), counter_circuit (234 vs 170) and asymmetric_advantages (480 vs 380), and tied it on cramped_room (240 vs 237). The MAPPO critic and the idle penalty did not raise scores at either level, and the penalty stopped primitive-level sparse PPO from learning at all. Removing the shared planner or the masks cost at most about 3 soups; the tile level needed 0.4–2.3M steps to its first soups instead of 0.02–0.2M, and primitive moves never served a soup on counter_circuit in 15M steps.
+
+**Trained checkpoints** are in [`checkpoints/`](checkpoints/README.md) (best policy per kitchen, plus the best state and pixel policies), e.g.
+```
+uv run python -m overcooked_rl.evaluate --policy checkpoints/subtask_coordination_ring.pt --episodes 10 --video ring.mp4
+```
+
+**Scripted policy + data collection**
+```
+uv run python -m overcooked_rl.evaluate --policy scripted --layout cramped_room
+uv run python -m overcooked_rl.collect --policy scripted --layout cramped_room --episodes 100 \
+    --epsilon 0 0.05 0.1 0.2 --out data/trajectories/cramped_room/claude_scripted
+uv run python -m overcooked_rl.trajectory data/trajectories          # dataset summary
+uv run python -m overcooked_rl.bc --data data/trajectories/cramped_room/claude_scripted --out runs/bc_cramped
+uv run python -m overcooked_rl.bc --obs-type pixels --data data/trajectories/forced_coordination/claude_scripted \
+    --out runs/bc_fc_pixels                                         # visual BC (ego views re-rendered from states)
+```
+Each episode is an `.npz` with `actions (T,2)`, `rewards`, `shaped_rewards`, `obs_featurized (T,2,96)`, `obs_lossless (T,2,W,H,26)`, plus the full JSON state sequence. `trajectory.render_pixels(path, 64, 64)` re-renders any episode with the 3D renderer, so pixel observations for a visual policy can be generated from existing data.
+
+**Playing by hand / with macros** (session persists between calls; `repl` is interactive)
+```
+uv run python -m overcooked_rl.play new --layout cramped_room
+uv run python -m overcooked_rl.play act --p0 "rri" --p1 "u.i"                # u d l r . i per step
+uv run python -m overcooked_rl.play macro --p0 "onion pot dish soup serve" --p1 "onion pot onion pot"
+uv run python -m overcooked_rl.play undo 3
+uv run python -m overcooked_rl.play save --out data/trajectories/cramped_room/human_play
+uv run python -m overcooked_rl.play repl --layout cramped_room
+```
+
 ## Code Structure Overview 🗺
 
 `overcooked_ai_py` contains:
