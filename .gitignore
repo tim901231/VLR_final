@@ -181,3 +181,7 @@ src/overcooked_demo/server/overcooked_ai/
 runs/
 data/trajectories/
 data/play_sessions/
+# web game play logs (human data; commit deliberately if wanted)
+web_play/logs/
+web_play/leaderboard.json
+src/overcooked_ai_py/data/planners/*_solo_mp.pkl
