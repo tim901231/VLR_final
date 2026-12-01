@@ -177,6 +177,10 @@ node_modules/
 # Ignore copied overcooked_ai directory in server
 src/overcooked_demo/server/overcooked_ai/
 
+# overcooked_rl outputs
+runs/
+data/trajectories/
+data/play_sessions/
 # web game play logs (human data; commit deliberately if wanted)
 web_play/logs/
 web_play/leaderboard.json

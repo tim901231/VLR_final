@@ -34,6 +34,19 @@ harl = [
     "wandb",
     "gym",
 ]
+# PyTorch PPO / BC + trajectory collection (src/overcooked_rl) and the 3D renderer.
+rl = [
+    "torch==2.7.0",
+    "tensorboard",
+    "imageio",
+    "imageio-ffmpeg",
+    "moderngl",
+    "pytest",
+]
+
+[tool.uv]
+# `harl` pins TF 2.19 (cuDNN 9.3) which cannot coexist with torch 2.7 (cuDNN 9.5).
+conflicts = [[{ extra = "harl" }, { extra = "rl" }]]
 
 [project.scripts]
 overcooked-demo-up = "overcooked_demo:start_server"
