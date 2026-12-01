@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Let Him Cook</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="at-home">
+<div id="view"></div>
+<div id="vignette"></div>
+
+<!-- home screen: every kitchen's leaderboard drifting over the replay, clear of the menu -->
+<div id="floaters" aria-hidden="true"></div>
+<div id="replay-tag" hidden><span class="rec"></span><span id="replay-text">Replay</span></div>
+
+<div id="hud" hidden>
+  <div id="orders"></div>
+  <div id="timer" class="pill">1:30</div>
+  <div id="score" class="pill"><span class="coin"></span><span id="score-val">0</span></div>
+  <div id="help"></div>
+</div>
+
+<div id="menu" class="overlay">
+<div id="lobby" class="panel">
+  <h1 class="logo" id="logo">Let Him Cook</h1>
+  <section id="home">
+    <label>Your name <input id="name" maxlength="16" placeholder="Chef"></label>
+    <label>Kitchen <select id="layout-create" data-minimap="1"></select></label>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="solo">Solo</button>
+      <button class="tab" role="tab" data-tab="friends">With friends</button>
+    </div>
+    <div class="tab-pane" id="pane-solo">
+      <div class="choice" id="solo-mode" role="radiogroup">
+        <button data-mode="solo" role="radio"><b>Pure solo</b><span>Just you and one chef.</span></button>
+        <button data-mode="both" role="radio"><b>Control both</b><span>You drive two chefs. Shift swaps.</span></button>
+        <button data-mode="ai" role="radio"><b>With dumb AI</b><span>You plus a not-so-smart helper.</span></button>
+      </div>
+      <button id="solo" class="big">Start cooking</button>
+    </div>
+    <div class="tab-pane" id="pane-friends" hidden>
+      <p class="muted pane-intro">Two players, one kitchen. Create a room, then send the link to a friend.</p>
+      <button id="create" class="big alt">Create a room</button>
+      <div class="or">or join with a code</div>
+      <div class="row">
+        <input id="code" maxlength="4" placeholder="CODE" autocomplete="off">
+        <button id="join">Join</button>
+      </div>
+    </div>
+    <button class="link" id="howto-home">How to play</button>
+  </section>
+  <section id="room" hidden>
+    <div id="mode-line" class="mode-line"></div>
+    <div id="code-line" class="code-line">Room <b id="room-code">----</b> <span class="muted">(share this link or code)</span></div>
+    <ul id="slots"></ul>
+    <div id="spectators" class="muted"></div>
+    <label>Kitchen <select id="layout-room" data-minimap="1"></select></label>
+    <div class="muted center">Every round lasts 90 seconds.</div>
+    <button id="start">Start</button>
+    <div id="last" class="muted center"></div>
+    <div class="row two">
+      <button class="link" id="howto-room">How to play</button>
+      <button class="link" id="leave">Leave room</button>
+    </div>
+  </section>
+  <div id="error"></div>
+</div>
+
+<div id="board" class="panel" hidden>
+  <h2>Leaderboard</h2>
+  <div class="row two">
+    <select id="board-layout" data-minimap="1"></select>
+    <select id="board-mode"></select>
+  </div>
+  <table>
+    <thead><tr><th>#</th><th>Chefs</th><th class="num">Score</th><th class="date">Date</th></tr></thead>
+    <tbody id="board-rows"></tbody>
+  </table>
+</div>
+</div>
+
+<div id="tutorial-wrap" class="overlay top" hidden>
+<div id="tutorial" class="panel wide">
+  <h2>How to cook</h2>
+  <p class="muted center">Deliver as many onion soups as you can in 90 seconds. Each soup is worth 20 coins.</p>
+  <ol class="steps">
+    <li><div class="art"><i class="ic crate"><i class="ic onion"></i></i></div>
+      <b>Grab onions</b><span>Walk up to the onion crate and press <kbd>Space</kbd>.</span></li>
+    <li><div class="art"><i class="ic pot"><i class="ic onion sm"></i><i class="ic onion sm"></i><i class="ic onion sm"></i></i></div>
+      <b>Fill the pot</b><span>Drop 3 onions into the pot, one at a time.</span></li>
+    <li><div class="art"><i class="ic pot"><i class="ic soup"></i></i><i class="ic bar"></i></div>
+      <b>Start cooking</b><span>With empty hands, press <kbd>Space</kbd> at the full pot. Wait for the bar.</span></li>
+    <li><div class="art"><i class="ic plates"></i><i class="ic arrow-r"></i><i class="ic pot"><i class="ic soup"></i></i></div>
+      <b>Plate it</b><span>Take a plate from the stack and press <kbd>Space</kbd> at the cooked pot.</span></li>
+    <li><div class="art"><i class="ic hatch"></i></div>
+      <b>Serve</b><span>Bring the soup to the green-arrow hatch and press <kbd>Space</kbd>.</span></li>
+  </ol>
+  <div class="controls">
+    <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows <span class="muted">move / turn</span></div>
+    <div><kbd>Space</kbd> <span class="muted">pick up, put down, cook, serve</span></div>
+    <div><kbd>Shift</kbd> <span class="muted">Control both: switch chef</span></div>
+  </div>
+  <p class="center rush"><b>Soup Rush</b> <span class="muted">(onion + tomato soup): orders pop up every few seconds in the top left.
+    Serve the leftmost one first for a growing tip; an order that runs out costs 10 coins (your score never goes below 0).</span></p>
+  <p class="muted center tip">Tip: you can set things down on any empty counter. The arrow above a chef shows who you are driving.</p>
+  <button id="tutorial-ok">Let's cook!</button>
+</div>
+</div>
+
+<div id="end-wrap" class="overlay" hidden>
+<div id="end" class="panel">
+  <h2 id="end-title">Time's up!</h2>
+  <div id="end-chefs" class="muted"></div>
+  <div class="big"><span class="coin"></span><span id="end-score">0</span></div>
+  <div id="end-rank"></div>
+  <table>
+    <thead><tr><th>#</th><th>Chefs</th><th class="num">Score</th><th class="date">Date</th></tr></thead>
+    <tbody id="end-rows"></tbody>
+  </table>
+  <button id="back">Back to room</button>
+</div>
+</div>
+
+<!-- phone controls: joystick = WASD, action = Space, swap = Shift -->
+<div id="touch" hidden>
+  <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
+  <div id="touch-btns">
+    <button id="t-swap" aria-label="Switch chef">&#8644;</button>
+    <button id="t-act" aria-label="Action">&#9995;</button>
+  </div>
+</div>
+
+<div id="toast" hidden></div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
