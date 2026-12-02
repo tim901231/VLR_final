@@ -62,6 +62,9 @@ def run_episode(env: OvercookedSelfPlayEnv, policy):
     env.reset()
     policy.reset()
     ro = {"states": [env.state], "actions": [], "rewards": [], "shaped": []}
+    queue = getattr(env, "queue", None)
+    if queue is not None:
+        ro["orders"] = [env.order_view()]  # open orders seen at each state (drawn on pixel observations)
     while True:
         actions = np.asarray(policy(env), dtype=np.int64)
         _, sparse, shaped, done, info = env.step(actions)
@@ -69,6 +72,8 @@ def run_episode(env: OvercookedSelfPlayEnv, policy):
         ro["actions"].append(actions)
         ro["rewards"].append(sparse)
         ro["shaped"].append(shaped)
+        if queue is not None:
+            ro["orders"].append(env.order_view())
         if done:
             return info["episode"], ro
 

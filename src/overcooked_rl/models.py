@@ -147,13 +147,55 @@ class ImpalaResNetEncoder(nn.Module):
         return self.fc(self.stack(x.permute(0, 3, 1, 2).float() / 255.0))
 
 
-PIXEL_ARCHS = ("pixel", "impala")
+class Cnn8Encoder(nn.Module):
+    """Scope-2 visual encoder (scope2_encoder.SmallCNN: 5 stages of (3x3 conv, BN, ReLU) x2, channels
+    32-64-64-128-256, stride 8) on (B, H, W, 3) uint8 images, ImageNet-normalised inside. At 224 px the
+    feature map is 256 x 28 x 28 (`features`, the latent the state probes read). Policy trunk on top:
+    1x1 conv to 32 channels, 2x2 average pool, flatten, fc."""
+
+    def __init__(self, obs_shape, hidden=256, width=64, out_dim=256, trunk_ch=32):
+        super().__init__()
+        h, w, c = obs_shape
+        st = iter((2, 2, 2, 1, 1))
+
+        def blk(i, o):
+            return nn.Sequential(nn.Conv2d(i, o, 3, next(st), 1), nn.BatchNorm2d(o), nn.ReLU(inplace=True),
+                                 nn.Conv2d(o, o, 3, 1, 1), nn.BatchNorm2d(o), nn.ReLU(inplace=True))
+
+        self.net = nn.Sequential(blk(c, width // 2), blk(width // 2, width), blk(width, width),
+                                 blk(width, 2 * width), blk(2 * width, out_dim))
+        self.register_buffer("mean", torch.tensor((0.485, 0.456, 0.406)).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor((0.229, 0.224, 0.225)).view(1, 3, 1, 1))
+        self.trunk = nn.Sequential(nn.Conv2d(out_dim, trunk_ch, 1), nn.ReLU(), nn.AvgPool2d(2), nn.Flatten())
+        with torch.no_grad():
+            n = self.trunk(self.net(torch.zeros(1, c, h, w))).shape[1]
+        self.fc = nn.Sequential(layer_init(nn.Linear(n, hidden)), nn.ReLU())
+        self.out_dim = hidden
+
+    def features(self, x):
+        """(B, H, W, 3) uint8 -> (B, 256, H/8, W/8) feature map."""
+        x = x.permute(0, 3, 1, 2).float() / 255.0
+        return self.net((x - self.mean) / self.std)
+
+    def forward(self, x):
+        return self.fc(self.trunk(self.features(x)))
+
+
+def freeze_batchnorm(model: nn.Module):
+    """Put BatchNorm layers in eval mode (running statistics fixed); used for PPO, whose rollout and
+    update batches differ, so batch statistics would make the policy depend on the batch."""
+    for m in model.modules():
+        if isinstance(m, nn.modules.batchnorm._BatchNorm):
+            m.eval()
+
+
+PIXEL_ARCHS = ("pixel", "impala", "cnn8")
 
 
 class ActorCritic(nn.Module):
     """Actor / critic encoders (separate by default, shared trunk with `share_encoder`) and a
     categorical policy head. arch: mlp (featurized), cnn (lossless grid), pixel (Nature CNN on RGB
-    images) or impala (IMPALA ResNet on RGB images).
+    images), impala (IMPALA ResNet on RGB images) or cnn8 (the scope-2 CNN on RGB images).
 
     `critic_obs_shape` gives the critic its own input (MAPPO-style centralised critic, e.g. own +
     teammate observation concatenated on the last axis); the actor still sees only `obs_shape`.
@@ -183,6 +225,8 @@ class ActorCritic(nn.Module):
                 return PixelCNNEncoder(shape, hidden=hidden)
             if arch == "impala":
                 return ImpalaResNetEncoder(shape, hidden=hidden)
+            if arch == "cnn8":
+                return Cnn8Encoder(shape, hidden=hidden)
             raise ValueError(arch)
 
         self.actor_enc = enc(obs_shape)
@@ -222,4 +266,4 @@ class ActorCritic(nn.Module):
         ckpt = torch.load(path, map_location=map_location, weights_only=False)
         model = cls(**ckpt["model_config"])  # older checkpoints simply lack share_encoder
         model.load_state_dict(ckpt["model"])
-        return model, ckpt
+        return model.eval(), ckpt

@@ -26,7 +26,7 @@ import numpy as np
 from overcooked_rl.envs import EnvConfig, featurize, make_base_env
 
 
-def episode_from_states(env_cfg: EnvConfig, states, actions, rewards, shaped, meta) -> dict:
+def episode_from_states(env_cfg: EnvConfig, states, actions, rewards, shaped, meta, orders=None) -> dict:
     """Build the on-disk episode dict from raw states (len T+1) and per-step arrays (len T)."""
     base_env = make_base_env(env_cfg)
     T = len(actions)
@@ -37,7 +37,9 @@ def episode_from_states(env_cfg: EnvConfig, states, actions, rewards, shaped, me
             "soups_delivered": int(np.sum(np.asarray(rewards) > 0)),
             "created": time.strftime("%Y-%m-%d %H:%M:%S")}
     meta.pop("obs_type", None)
+    out = {} if orders is None else {"orders_json": np.array(json.dumps(orders))}  # order queue view per state
     return {
+        **out,
         "actions": np.asarray(actions, np.int8).reshape(T, 2),
         "rewards": np.asarray(rewards, np.float32),
         "shaped_rewards": np.asarray(shaped, np.float32).reshape(T, 2),
@@ -56,8 +58,10 @@ def save_episode(path, episode: dict):
 
 def load_episode(path, with_states=False) -> dict:
     with np.load(path, allow_pickle=False) as z:
-        ep = {k: z[k] for k in z.files if k not in ("states_json", "meta_json")}
+        ep = {k: z[k] for k in z.files if k not in ("states_json", "meta_json", "orders_json")}
         ep["meta"] = json.loads(str(z["meta_json"]))
+        if "orders_json" in z.files:
+            ep["orders"] = json.loads(str(z["orders_json"]))
         if with_states:
             from overcooked_ai_py.mdp.overcooked_mdp import OvercookedState
 
@@ -75,7 +79,7 @@ def list_episodes(root):
     return sorted(glob.glob(os.path.join(root, "**", "*.npz"), recursive=True))
 
 
-def load_bc_dataset(roots, obs_type="featurized", min_return=None, pixel_size=64):
+def load_bc_dataset(roots, obs_type="featurized", min_return=None, pixel_size=64, camera="fixed"):
     """Flatten episodes into (obs, action) pairs, one sample per chef per step.
 
     Returns obs (M, *obs_shape), actions (M,) int64, episode_ids (M,). obs is float32, except
@@ -90,7 +94,7 @@ def load_bc_dataset(roots, obs_type="featurized", min_return=None, pixel_size=64
         if min_return is not None and ep["meta"]["sparse_return"] < min_return:
             continue
         if obs_type == "pixels":
-            o = render_pixels(ep, pixel_size, ego=True)[:-1]  # (T, 2, S, S, 3) uint8, obs before each action
+            o = render_pixels(ep, pixel_size, camera=camera, ego=True)[:-1]  # (T, 2, S, S, 3) uint8, obs before each action
         else:
             o = ep[f"obs_{obs_type}"].astype(np.float32)  # (T, 2, ...)
         obs.append(o.reshape(-1, *o.shape[2:]))
@@ -116,8 +120,10 @@ def render_pixels(path_or_episode, width=64, height=64, camera="fixed", ego=Fals
     m = ep["meta"]
     mdp = make_mdp(EnvConfig(m["layout"], m["horizon"], m["old_dynamics"]))
     if ego:
-        r = make_renderer(mdp, width)
-        return np.stack([render_ego_pixels(r, s) for s in ep["states"]])
+        r = make_renderer(mdp, width, camera)
+        orders = ep.get("orders") or [None] * len(ep["states"])  # timed-order episodes: draw the tickets
+        return np.stack([render_ego_pixels(r, s, {"orders": o} if o is not None else None)
+                         for s, o in zip(ep["states"], orders)])
     r = Renderer3D(mdp, width=width, height=height, camera=camera, **renderer_kwargs)
     return np.stack([r.render(s) for s in ep["states"]])
 

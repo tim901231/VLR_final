@@ -36,6 +36,7 @@ class EnvConfig:
     old_dynamics: bool = True
     obs_type: str = "featurized"
     pixel_size: int = 64  # side of the square RGB observation when obs_type == "pixels"
+    camera: str = "fixed"  # pixels: "fixed" (whole kitchen) | "follow" (frames both chefs, moves every step)
     # "primitive": one step = one move per chef. "subtask" / "tile": the policy picks options
     # (sub-tasks, or "walk to tile k and interact") that a planner executes (see subtasks.py);
     # one step lasts until either chef's option ends.
@@ -44,9 +45,43 @@ class EnvConfig:
     subtask_wait: int = 3  # (macro levels) primitive steps of the "wait" option
     planner: str = "central"  # (macro levels) central: joint prioritised planning | decentral: own path only
     subtask_mask: bool = True  # (macro levels) mask impossible options out of the policy
+    # sparse-reward cost of delivering a soup that is not on the kitchen's menu (e.g. a mixed
+    # onion/tomato soup). None = the layout default from WRONG_PENALTY (0 for other kitchens).
+    wrong_penalty: float | None = None
+    # timed random order queue (overcooked_ai_py/mdp/order_queue.py) as the reward: a soup pays only by filling an
+    # open order (+20, + speed bonus up to order_speed_bonus for serving it early, + streak tip for the oldest order),
+    # an expired order costs 10, a soup matching no open order costs 10. Orders are drawn from a new random seed
+    # every episode and drawn on the pixel observation (tickets with time bars).
+    orders: bool = False
+    order_interval: int = 30
+    order_patience: int = 150
+    order_start: int = 2
+    order_max: int = 4
+    order_speed_bonus: float = 10.0
 
     def to_dict(self):
         return asdict(self)
+
+
+WRONG_PENALTY = {"soup_rush": 10.0}  # same value as the web game's order queue
+
+
+def wrong_penalty(cfg: EnvConfig) -> float:
+    return WRONG_PENALTY.get(cfg.layout, 0.0) if cfg.wrong_penalty is None else float(cfg.wrong_penalty)
+
+
+def wrong_deliveries(mdp, prev_state, joint_action) -> np.ndarray:
+    """(2,) 1 for a chef who hands in a soup that matches no recipe on the menu this step
+    (same delivery test as order_queue.deliveries: holding soup, facing a hatch, INTERACT)."""
+    menu = {tuple(sorted(r["ingredients"])) for r in mdp.start_all_orders}
+    out = np.zeros(len(prev_state.players), np.float32)
+    for i, (p, a) in enumerate(zip(prev_state.players, joint_action)):
+        if a != Action.INTERACT or not p.has_object() or p.get_object().name != "soup":
+            continue
+        facing = (p.position[0] + p.orientation[0], p.position[1] + p.orientation[1])
+        if mdp.get_terrain_type_at_pos(facing) == "S" and tuple(sorted(p.get_object().ingredients)) not in menu:
+            out[i] = 1
+    return out
 
 
 def make_mdp(cfg: EnvConfig) -> OvercookedGridworld:
@@ -73,8 +108,9 @@ def featurize(base_env: OvercookedEnv, state, obs_type: str) -> np.ndarray:
 _GL_CTX = None  # one EGL context per process, shared by all renderers in it
 
 
-def make_renderer(mdp, size: int):
-    """Fixed-camera 3D renderer for policy observations (headless, EGL)."""
+def make_renderer(mdp, size: int, camera: str = "fixed"):
+    """3D renderer for policy observations (headless, EGL). camera="follow" frames both chefs and has
+    no smoothing, so each observation depends only on the current state."""
     global _GL_CTX
     import moderngl
 
@@ -82,10 +118,18 @@ def make_renderer(mdp, size: int):
 
     if _GL_CTX is None:
         _GL_CTX = moderngl.create_standalone_context(backend="egl")
-    return Renderer3D(mdp, width=size, height=size, ss=2, camera="fixed", ctx=_GL_CTX)
+    return Renderer3D(mdp, width=size, height=size, ss=2, camera=camera, follow_smooth=0.0, ctx=_GL_CTX)
 
 
-def render_ego_pixels(renderer, state) -> np.ndarray:
+def make_queue(mdp, cfg: EnvConfig, seed=0):
+    from overcooked_ai_py.mdp.order_queue import OrderQueue
+
+    return OrderQueue.for_mdp(mdp, seed=seed, start_orders=cfg.order_start, max_orders=cfg.order_max,
+                              interval=cfg.order_interval, patience=cfg.order_patience, expire_penalty=10,
+                              wrong_penalty=10, speed_bonus=cfg.order_speed_bonus)
+
+
+def render_ego_pixels(renderer, state, hud=None) -> np.ndarray:
     """(2, H, W, 3) uint8. Row i renders the state with chef i drawn as player 0, so in every
     observation "me" is the player-0-coloured (blue) chef and the teammate the other colour."""
     out = []
@@ -95,7 +139,7 @@ def render_ego_pixels(renderer, state) -> np.ndarray:
         else:
             s = copy.copy(state)  # shallow: only the players tuple is replaced
             s.players = (state.players[i],) + tuple(p for k, p in enumerate(state.players) if k != i)
-        out.append(renderer.render(s))
+        out.append(renderer.render(s, hud=hud))
     return np.stack(out)
 
 
@@ -119,7 +163,9 @@ class OvercookedSelfPlayEnv:
         self.cfg = cfg
         self.base_env = make_base_env(cfg)
         self.mdp = self.base_env.mdp
-        self.renderer = make_renderer(self.mdp, cfg.pixel_size) if cfg.obs_type == "pixels" else None
+        self.renderer = make_renderer(self.mdp, cfg.pixel_size, cfg.camera) if cfg.obs_type == "pixels" else None
+        self.wrong_penalty = 0.0 if cfg.orders else wrong_penalty(cfg)  # with orders the queue charges wrong soups
+        self.queue = make_queue(self.mdp, cfg) if cfg.orders else None
         obs = self.observe()
         self.obs_shape, self.obs_dtype = obs.shape[1:], obs.dtype
 
@@ -127,35 +173,59 @@ class OvercookedSelfPlayEnv:
     def state(self):
         return self.base_env.state
 
-    def observe(self, state=None) -> np.ndarray:
+    def order_view(self, state=None):
+        state = self.state if state is None else state
+        return self.queue.view(state.timestep) if self.queue is not None else None
+
+    def observe(self, state=None, orders=None) -> np.ndarray:
         state = self.state if state is None else state
         if self.renderer is not None:
-            return render_ego_pixels(self.renderer, state)  # uint8
+            if orders is None and self.queue is not None and state is self.state:
+                orders = self.order_view(state)
+            return render_ego_pixels(self.renderer, state, {"orders": orders} if orders is not None else None)
         return featurize(self.base_env, state, self.cfg.obs_type)
 
     def reset(self) -> np.ndarray:
         self.base_env.reset()
         self.ep_idle = np.zeros(2, np.float32)
+        self.ep_wrong = 0
+        if self.queue is not None:
+            self.queue.reset(seed=int(np.random.randint(1 << 30)))  # new random order sequence every episode
+            self.ep_ret = 0.0
         return self.observe()
 
     def step(self, actions, observe=True):
         joint_action = tuple(Action.INDEX_TO_ACTION[int(a)] for a in actions)
         prev = self.base_env.state
+        wrong = wrong_deliveries(self.mdp, prev, joint_action) if self.wrong_penalty else np.zeros(2, np.float32)
         state, sparse_r, done, info = self.base_env.step(joint_action)
         shaped = np.asarray(info["shaped_r_by_agent"], dtype=np.float32)
+        sparse_r -= self.wrong_penalty * float(wrong.sum())
+        if self.queue is not None:
+            from overcooked_ai_py.mdp.order_queue import deliveries
+
+            self.queue.step(state.timestep, deliveries(self.mdp, prev, joint_action))
+            sparse_r = float(self.queue.last_raw)  # the queue's reward replaces the menu reward
+            self.ep_ret += sparse_r
+        self.ep_wrong = getattr(self, "ep_wrong", 0) + int(wrong.sum())
         idle = np.array([p0.position == p1.position and p0.orientation == p1.orientation
                          and p0.held_object == p1.held_object for p0, p1 in zip(prev.players, state.players)],
                         dtype=np.float32)
         self.ep_idle = getattr(self, "ep_idle", np.zeros(2, np.float32)) + idle
         out = {
-            "sparse_r_by_agent": np.asarray(info["sparse_r_by_agent"], dtype=np.float32),
+            "sparse_r_by_agent": np.asarray(info["sparse_r_by_agent"], dtype=np.float32) - self.wrong_penalty * wrong,
+            "wrong": wrong,
             "soups": int(sum(info["sparse_r_by_agent"]) > 0),
             "idle": idle,
         }
         if done:
             ep = info["episode"]
             out["episode"] = {
-                "sparse_return": float(ep["ep_sparse_r"]),
+                "sparse_return": float(ep["ep_sparse_r"]) - self.wrong_penalty * self.ep_wrong,
+                "wrong_deliveries": int(self.ep_wrong),
+                **({"sparse_return": self.ep_ret, "served": self.queue.served, "in_order": self.queue.in_order,
+                    "expired": self.queue.expired, "wrong_deliveries": self.queue.wasted}
+                   if self.queue is not None else {}),
                 "shaped_return": float(ep["ep_shaped_r"]),
                 "length": int(ep["ep_length"]),
                 "soups_delivered": len(ep["ep_game_stats"]["soup_delivery"][0])

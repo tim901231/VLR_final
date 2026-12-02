@@ -32,7 +32,7 @@ import torch
 import torch.nn as nn
 
 from overcooked_rl.envs import EnvConfig, SubprocVecEnv
-from overcooked_rl.models import PIXEL_ARCHS, ActorCritic
+from overcooked_rl.models import PIXEL_ARCHS, ActorCritic, freeze_batchnorm
 
 
 @dataclass
@@ -43,6 +43,8 @@ class PPOArgs:
     old_dynamics: bool = True
     obs_type: str = "featurized"  # featurized | lossless | pixels
     pixel_size: int = 64
+    camera: str = "fixed"  # pixels: fixed | follow
+    orders: bool = False  # timed random order queue as the reward, tickets drawn on pixel observations
     level: str = "primitive"  # primitive | subtask | tile (planner-executed options, semi-MDP)
     subtask_wait: int = 3
     planner: str = "central"  # macro levels: central (joint prioritised planning) | decentral (own path only)
@@ -54,12 +56,13 @@ class PPOArgs:
     reward_scale: float = 0.1
     idle_penalty: float = 0.0  # per idle game step per chef (same cell, facing, held item); 0 = off
     # model
-    arch: str = "auto"  # auto | mlp | cnn | pixel (Nature CNN) | impala (ResNet)
+    arch: str = "auto"  # auto | mlp | cnn | pixel (Nature CNN) | impala (ResNet) | cnn8 (scope-2 CNN)
     share_encoder: str = "auto"  # auto (= on for pixel archs) | true | false
     hidden: int = 256
     layers: int = 2
     obs_norm: bool = True
     init_from: str = ""  # checkpoint to initialise weights from (e.g. a BC policy)
+    init_encoder: str = ""  # (cnn8) start only the CNN from a scope-2 encoder checkpoint; policy/value heads start fresh
     critic_warmup: int = 0  # first N updates train only the value function (use with init_from)
     freeze_obs_norm: bool = False  # forced on with init_from: keep the normaliser the policy was trained with
     critic: str = "local"  # local (critic sees own obs) | central (MAPPO: own + teammate obs)
@@ -85,6 +88,7 @@ class PPOArgs:
     run_name: str = ""
     out_dir: str = "runs"
     save_every: int = 20  # updates
+    keep_every: int = 0  # also keep ppo_u<update>.pt every N updates (0 = off), e.g. for probing training progress
     video: bool = True  # render a 3D eval video at the end
     device: str = "cuda"
 
@@ -124,9 +128,9 @@ def train(args: PPOArgs):
     device = torch.device(args.device if torch.cuda.is_available() else "cpu")
     torch.backends.cudnn.benchmark = True
 
-    env_cfg = EnvConfig(args.layout, args.horizon, args.old_dynamics, args.obs_type, args.pixel_size,
+    env_cfg = EnvConfig(args.layout, args.horizon, args.old_dynamics, args.obs_type, args.pixel_size, args.camera,
                         level=args.level, gamma=args.gamma, subtask_wait=args.subtask_wait,
-                        planner=args.planner, subtask_mask=args.subtask_mask)
+                        planner=args.planner, subtask_mask=args.subtask_mask, orders=args.orders)
     envs = SubprocVecEnv(env_cfg, args.num_envs, args.num_workers, seed=args.seed)
     obs_shape, N, T = envs.obs_shape, args.num_envs, args.num_steps
     obs_dtype = torch.uint8 if envs.obs_dtype == np.uint8 else torch.float32  # pixels stay uint8
@@ -156,6 +160,12 @@ def train(args: PPOArgs):
         # updating the normaliser with on-policy states would shift the inputs of the loaded policy
         args.freeze_obs_norm = True
         print(f"initialised weights from {args.init_from} (obs normaliser frozen)")
+    if args.init_encoder:
+        assert args.arch == "cnn8" and not args.init_from, "--init-encoder needs --arch cnn8 and no --init-from"
+        enc_sd = torch.load(args.init_encoder, map_location="cpu")["encoder"]
+        model.actor_enc.net.load_state_dict({k[len("net."):]: v for k, v in enc_sd.items() if k.startswith("net.")})
+        print(f"CNN initialised from {args.init_encoder}; policy and value heads random")
+    freeze_batchnorm(model)  # (cnn8) BN keeps its running statistics: rollout and update batches differ
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, eps=1e-5)
 
     obs_buf = torch.zeros((T, A, *obs_shape), dtype=obs_dtype, device=device)
@@ -344,6 +354,9 @@ def train(args: PPOArgs):
             save("best.pt", update, global_step, {"train_sparse_return": best_return})
         if update % args.save_every == 0 or global_step >= stop_at:
             save("latest.pt", update, global_step)
+        if args.keep_every and (update % args.keep_every == 0 or global_step >= stop_at):
+            save(f"ppo_u{update:04d}.pt", update, global_step,
+                 {"train_sparse_return": m.get("ep_sparse_return")})
 
     envs.close()
     writer.close()

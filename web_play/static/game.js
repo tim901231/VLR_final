@@ -891,7 +891,7 @@ function updateOrders(orders, events) {
   for (const e of events || []) {
     if (e.type === 'served') popScore(`+20${e.tip ? `  +${e.tip} tip` : ''}`, e.tip ? 'tip' : 'ok');
     else if (e.type === 'expired') popScore('-10  order missed', 'bad');
-    else if (e.type === 'wasted') popScore('Nobody ordered that!', 'bad');
+    else if (e.type === 'wasted') popScore(e.penalty ? `-${e.penalty}  nobody ordered that!` : 'Nobody ordered that!', 'bad');
   }
 }
 function clearOrders() { ticketEls.clear(); $('orders').innerHTML = ''; }
