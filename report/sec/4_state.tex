@@ -1,0 +1,48 @@
+\section{Can a Vision Encoder Read the State?}
+\label{sec:state}
+
+We first ask whether the game state can be read from a single frame at all. We compare three encoders, all with a
+28$\times$28 feature map on 224\,px frames: a small CNN trained from scratch, a frozen
+DINOv3-B~\cite{simeoni2025dinov3}, and raw 8$\times$8 pixel patches with no network. A small transformer
+decoder~\cite{carion2020detr} with one query per kitchen tile reads the feature map and predicts each tile's labels.
+It is not told where the tiles are in the image, just like a policy.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{trained on fixed} & \multicolumn{2}{c}{trained on follow} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Tested on & fixed & follow & follow & fixed \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Seen kitchens (new games)}} \\
+CNN from scratch  & \textbf{0.974} & 0.375 & \textbf{0.968} & \textbf{0.817} \\
+DINOv3-B (frozen) & 0.971 & \textbf{0.453} & 0.966 & 0.626 \\
+Raw pixels        & 0.934 & 0.339 & 0.908 & 0.497 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Unseen kitchens}} \\
+CNN from scratch  & 0.411 & 0.403 & \textbf{0.620} & \textbf{0.546} \\
+DINOv3-B (frozen) & \textbf{0.473} & \textbf{0.469} & 0.576 & 0.480 \\
+Raw pixels        & 0.368 & 0.383 & 0.399 & 0.295 \\
+\bottomrule
+\end{tabular}
+\caption{State score when reading the state from one frame. The model is not told where the tiles are.}
+\label{tab:camera}
+\end{table}
+
+\noindent\textbf{With a fixed camera, encoders memorise the screen.} When trained and tested on the fixed camera,
+all three encoders read the state almost perfectly (\cref{tab:camera}). But on follow-camera frames they all fail and
+put most chefs on the wrong tile. Each tile query has learned \emph{where} its tile usually is in the image, not
+\emph{what} a tile looks like.
+
+\noindent\textbf{A moving camera forces real reading.} Trained on the follow camera, the CNN and DINOv3 are again
+almost perfect. The difference shows on the fixed view, which they never saw: the CNN keeps most of its score, while
+DINOv3 and raw pixels fall much further. The CNN has learned to find tiles from counters, floor and walls. Unseen
+kitchens remain hard, because ten training kitchens are not enough variety. With known tile positions and 400
+generated kitchens for training, the same CNN reaches 0.97 on unseen kitchens. We call this CNN the \emph{state CNN}
+and use it as a reference below.
+
+\noindent\textbf{Answer to question 1.} Yes, a vision encoder \emph{can} learn the game state, if training includes
+camera motion and enough kitchens. So we train our policies with the follow camera and this CNN design. The next
+question is whether a policy, which is never told the state, learns it.

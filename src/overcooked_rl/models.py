@@ -181,6 +181,70 @@ class Cnn8Encoder(nn.Module):
         return self.fc(self.trunk(self.features(x)))
 
 
+class DinoEncoder(nn.Module):
+    """Frozen DINOv3 ViT-B/16 (HuggingFace facebook/dinov3-vitb16-pretrain-lvd1689m) on (B, H, W, 3) uint8 images.
+    Only the small head on top is trained. kind:
+      dino_patch   final-layer patch tokens (14 x 14 at 224 px) -> LayerNorm -> 1x1 conv to 32 -> 2x2 avg pool -> fc
+      dino3_patch  same, but block-3 tokens (the best DINOv3 layer for per-tile state readout in scope 2)
+      dino_cls     final-layer CLS token only (one global vector) -> LayerNorm -> fc
+    The DINOv3 weights are not stored in checkpoints (reloaded from the HF cache)."""
+
+    HF_ID = "facebook/dinov3-vitb16-pretrain-lvd1689m"
+
+    def __init__(self, obs_shape, kind="dino_patch", hidden=256, trunk_ch=32):
+        super().__init__()
+        from transformers import AutoModel
+
+        h, w, _ = obs_shape
+        self.kind = kind
+        vit = AutoModel.from_pretrained(self.HF_ID)
+        self.layer = 3 if kind == "dino3_patch" else -1
+        if self.layer > 0:
+            vit.model.layer = vit.model.layer[: self.layer]  # later blocks unused
+        for prm in vit.parameters():
+            prm.requires_grad_(False)
+        object.__setattr__(self, "vit", vit.eval())  # not a registered submodule: excluded from state_dict / optimiser
+        self.n_prefix = 1 + vit.config.num_register_tokens
+        self.gh, self.gw = h // vit.config.patch_size, w // vit.config.patch_size
+        d = vit.config.hidden_size
+        self.register_buffer("mean", torch.tensor((0.485, 0.456, 0.406)).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor((0.229, 0.224, 0.225)).view(1, 3, 1, 1))
+        self.norm = nn.LayerNorm(d)
+        if kind == "dino_cls":
+            self.trunk, n = nn.Identity(), d
+        else:
+            self.trunk = nn.Sequential(nn.Conv2d(d, trunk_ch, 1), nn.ReLU(), nn.AvgPool2d(2), nn.Flatten())
+            n = trunk_ch * (self.gh // 2) * (self.gw // 2)
+        self.fc = nn.Sequential(layer_init(nn.Linear(n, hidden)), nn.ReLU())
+        self.out_dim = hidden
+
+    def _apply(self, fn, *a, **k):  # keep the unregistered ViT on the same device as the head
+        super()._apply(fn, *a, **k)
+        self.vit._apply(fn, *a, **k)
+        return self
+
+    @torch.no_grad()
+    def tokens(self, x):
+        x = x.permute(0, 3, 1, 2).float() / 255.0
+        x = (x - self.mean) / self.std
+        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=x.is_cuda):
+            o = self.vit(pixel_values=x, output_hidden_states=self.layer > 0)
+        t = o.last_hidden_state if self.layer < 0 else o.hidden_states[self.layer]
+        return t.float()
+
+    def features(self, x):
+        """(B, H, W, 3) uint8 -> (B, 768, 14, 14) patch map (for probes)."""
+        t = self.tokens(x)[:, self.n_prefix:]
+        return t.transpose(1, 2).reshape(len(t), -1, self.gh, self.gw)
+
+    def forward(self, x):
+        t = self.tokens(x)
+        if self.kind == "dino_cls":
+            return self.fc(self.norm(t[:, 0]))
+        p = self.norm(t[:, self.n_prefix:])
+        return self.fc(self.trunk(p.transpose(1, 2).reshape(len(p), -1, self.gh, self.gw)))
+
+
 def freeze_batchnorm(model: nn.Module):
     """Put BatchNorm layers in eval mode (running statistics fixed); used for PPO, whose rollout and
     update batches differ, so batch statistics would make the policy depend on the batch."""
@@ -189,7 +253,7 @@ def freeze_batchnorm(model: nn.Module):
             m.eval()
 
 
-PIXEL_ARCHS = ("pixel", "impala", "cnn8")
+PIXEL_ARCHS = ("pixel", "impala", "cnn8", "dino_patch", "dino3_patch", "dino_cls")
 
 
 class ActorCritic(nn.Module):
@@ -227,6 +291,8 @@ class ActorCritic(nn.Module):
                 return ImpalaResNetEncoder(shape, hidden=hidden)
             if arch == "cnn8":
                 return Cnn8Encoder(shape, hidden=hidden)
+            if arch.startswith("dino"):
+                return DinoEncoder(shape, kind=arch, hidden=hidden)
             raise ValueError(arch)
 
         self.actor_enc = enc(obs_shape)

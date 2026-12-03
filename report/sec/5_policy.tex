@@ -1,0 +1,88 @@
+\section{Does a Policy Need the Full State?}
+\label{sec:policy}
+
+\noindent\textbf{Policy and training.} The policy uses the same CNN as \cref{sec:state} (a 256$\times$28$\times$28
+feature map), followed by a 1$\times$1 conv, pooling and a 256-unit layer that feeds the action and value heads. One
+network controls both chefs on \texttt{soup\_rush}, each from its own follow-camera frame. We first train it with
+behaviour cloning on 100 games of a scripted expert (with some random actions mixed in so that the data covers more
+situations). We then fine-tune it with PPO for 1M steps. PPO alone, without BC, never delivered a soup, so the BC
+stage is needed.
+
+\noindent\textbf{Probing a policy.} At each saved checkpoint we freeze the policy's CNN and train a \emph{linear}
+probe on its feature map: we pool the features inside each tile's box and apply one linear layer per attribute. The
+probe is trained on 12 held-out games and tested on 4 more.
+\TODO{Policy team: add the Nature-CNN PPO run on \texttt{cramped\_room} (\texttt{fig/nature\_cnn\_probe\_teammates.png}),
+which shows the same trend with PPO only: the probe rises a little as the score rises, then stays flat.}
+
+\subsection{Pixels are enough to play}
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Input & Encoder & after BC & after PPO \\
+\midrule
+true state & small CNN & 242 $\pm$ 84 & 360 $\pm$ 0 \\
+pixels & CNN, random init & 72 $\pm$ 52 & 357 $\pm$ 9 \\
+pixels & CNN, init from state CNN & 186 $\pm$ 112 & 360 $\pm$ 9 \\
+pixels & DINOv3, last layer (frozen) & 66 $\pm$ 54 & -- \\
+pixels & DINOv3, block 3 (frozen) & 126 $\pm$ 79 & -- \\
+pixels & DINOv3, CLS token (frozen) & 7 $\pm$ 11 & -- \\
+\midrule
+\multicolumn{2}{@{}l}{scripted expert (teacher)} & \multicolumn{2}{c}{356 $\pm$ 8} \\
+\bottomrule
+\end{tabular}
+\caption{Game score on \texttt{soup\_rush} (mean $\pm$ sd over 10 games). All policies use the same 100 expert games
+and the same training recipe. DINOv3 policies were trained with BC only.}
+\label{tab:policies}
+\end{table}
+
+\Cref{tab:policies} compares policies trained the same way but given different inputs. After PPO, the pixel policy
+scores as well as a policy given the true game state, and both match the expert. So the full state is not needed to
+play this kitchen well. The difference shows up earlier, during imitation: with the same 100 expert games, BC from the
+true state scores more than three times higher than BC from pixels. Learning to see costs data. Starting the CNN from
+the state reader recovers most of this gap. With frozen DINOv3, middle-layer (block 3) features, which read the state
+best in our probes, beat a CNN trained from scratch, while last-layer features do not and a single CLS vector fails.
+So BC works best when the encoder already makes the useful parts of the state easy to read, and it needs a spatial
+map rather than one summary of the image.
+
+\subsection{The policy learns a compact state}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig/probe_curve.pdf}
+\caption{The policy CNN (random init) during training. Top: linear probes. Bottom: game score (10 games).}
+\label{fig:probecurve}
+\end{figure}
+
+\noindent\textbf{BC builds the state; PPO leaves it alone.} \Cref{fig:probecurve} follows the policy CNN through
+training. Starting from random weights, the probe score rises steadily during BC, and chef location is learned first.
+PPO then raises the game score five times, up to the expert, yet the probe stays flat. The features hardly move:
+after PPO they are still 95\% similar to the end of BC (linear CKA~\cite{kornblith2019similarity}). PPO gets better
+by \emph{using} the features differently, not by seeing more.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig/attr_probe.pdf}
+\caption{Linear probe per attribute after PPO. The state CNN keeps everything; policy CNNs keep what they act on.}
+\label{fig:attr}
+\end{figure}
+
+\noindent\textbf{The policy keeps what it needs.} The policy plays at expert level although its probe score is far
+below the state CNN. \Cref{fig:attr} shows what is kept. Pot status and chef location stay high, since they decide
+where to go next. Counter items, held items and the number of tomatoes in a pot are mostly dropped. Some of this has
+a clear reason. In this kitchen the left pot always cooks onions and the right pot tomatoes, so the tomato count adds
+nothing once the policy knows which pot it is and how full it is. Spare ingredients on counters rarely change what to
+do next, because the expert takes ingredients from the boxes (\cref{sec:qual} shows which counter items survive). The
+low held-item score is more surprising. The policy may store what it holds in a way that a linear probe on the tile
+cannot read, so we read ``dropped'' as ``not linearly readable''.
+
+\noindent\textbf{Even a full state reader gets compressed.} We also start the policy from the state CNN, which reads
+everything. BC first pushes the probe \emph{down} before it partly recovers, and PPO again leaves it unchanged.
+Counter items, which the policy cares about least, drop the most. Starting from the full state helps BC a lot, but
+both runs end at the same PPO score.
+
+\noindent\textbf{Answer to question 2.} The policy does not need, and does not keep, the full state. Imitation
+shapes the encoder into a compact representation focused on what the actions depend on, and RL then works with that
+representation.

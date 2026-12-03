@@ -1,0 +1,19 @@
+\section{Discussion and Conclusion}
+\label{sec:conclusion}
+
+We asked what a vision agent needs to learn to cook. Our answer has two parts. First, a vision encoder \emph{can}
+learn the game state from frames, but only if training includes a moving camera; with a fixed camera every encoder
+memorises the screen instead. Second, a policy does not need the full state and does not keep it. Imitation shapes the
+encoder into a compact representation that keeps what decides the next action: chef positions, pot status and the
+next order. Details it rarely needs fade, even when training starts from a full state reader. RL then improves play a
+lot while barely changing this representation. When RL has to go beyond its teacher, it finds a better routine on its
+own and changes the representation more, but it trades details (held items in, counter items out) rather than
+recovering the full state.
+
+For vision agents, this suggests that predicting the full game state, a common auxiliary task, may not be needed.
+Views that vary and a signal that tells the encoder which details matter seem more important.
+
+\noindent\textbf{Limitations.} Most policy results come from one kitchen and one seed per run. Our probes are linear,
+so information the policy stores in a non-linear way looks ``dropped'', and only the ticket test checks that the
+policy actually uses what it keeps. Unseen kitchens are still hard to read without known tile positions.
+\TODO{Team: add limitations and future work for the VLM and web-demo parts.}

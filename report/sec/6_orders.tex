@@ -1,0 +1,26 @@
+\section{Does the Policy Read the Orders?}
+\label{sec:orders}
+
+The kitchen state is not everything a chef needs. With customer orders, which soup to cook depends on information
+that exists only on the tickets. Since the policy keeps only what it needs, we ask whether it learns to keep the
+orders.
+
+\noindent\textbf{Setup.} We collect 100 games from an order-aware scripted expert, which cooks the oldest open order
+and holds a finished soup until a ticket asks for it. We train BC (starting from the state CNN) and then PPO with the
+order reward. We probe the policy's last 256-d feature vector, right before the action head, on new frames where
+the tickets do not always match what is cooking. A probe on the CNN map would be too easy, since even raw pixels show
+the ticket, but the order can only reach the last vector if the policy carries it through its own layers.
+
+\noindent\textbf{The policy keeps the next order, but not the timer.} By the end of BC a linear probe reads the recipe
+of the oldest ticket almost perfectly, and after PPO it is perfect. The second ticket is also kept. The time left on a
+ticket is barely kept, which fits a policy that serves orders one by one and has no reason to hurry. Interestingly,
+the untrained network already passes the ticket through. Early BC first removes it and learns it back later, once
+the orders start to matter for the actions. This is the same pattern as before: information is kept when it is
+useful.
+
+\noindent\textbf{The policy acts on the tickets.} A probe only shows that the information is there. To check that the
+policy uses it, we replay the same games but draw tickets from another random order queue, while the game still
+scores the real orders. With these fake tickets, the policy cooks ten times more soups that nobody ordered and loses
+about a quarter of its score. Without tickets it waits for orders it
+cannot see and loses more than half. Overall the order policy beats an expert that ignores tickets but stays below
+the order-aware expert it imitated.

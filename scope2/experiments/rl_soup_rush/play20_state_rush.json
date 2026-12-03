@@ -1,0 +1,252 @@
+{
+ "/workspace/overcook/rl_soup_rush/bc_state_rush/bc.pt": {
+  "return": 44.45,
+  "return_std": 192.9216097278892,
+  "n": 20,
+  "soups": 5.55,
+  "wrong": 0.4,
+  "served": 5.15,
+  "in_order": 2.9,
+  "expired": 18.7
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0020.pt": {
+  "return": 26.25,
+  "return_std": 183.99262892844376,
+  "n": 20,
+  "soups": 5.95,
+  "wrong": 1.0,
+  "served": 4.95,
+  "in_order": 3.2,
+  "expired": 19.05
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0040.pt": {
+  "return": 254.25,
+  "return_std": 249.1573548984657,
+  "n": 20,
+  "soups": 9.0,
+  "wrong": 0.75,
+  "served": 8.25,
+  "in_order": 5.1,
+  "expired": 16.0
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0060.pt": {
+  "return": 430.3,
+  "return_std": 197.01449185275686,
+  "n": 20,
+  "soups": 11.4,
+  "wrong": 0.8,
+  "served": 10.6,
+  "in_order": 6.2,
+  "expired": 14.0
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0080.pt": {
+  "return": 548.65,
+  "return_std": 161.81263084197107,
+  "n": 20,
+  "soups": 13.1,
+  "wrong": 0.3,
+  "served": 12.8,
+  "in_order": 7.8,
+  "expired": 11.75
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0100.pt": {
+  "return": 651.4,
+  "return_std": 91.26467005364124,
+  "n": 20,
+  "soups": 14.7,
+  "wrong": 0.2,
+  "served": 14.5,
+  "in_order": 8.9,
+  "expired": 10.5
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0120.pt": {
+  "return": 578.7,
+  "return_std": 213.06738370759612,
+  "n": 20,
+  "soups": 13.6,
+  "wrong": 0.1,
+  "served": 13.5,
+  "in_order": 8.0,
+  "expired": 11.15
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0140.pt": {
+  "return": 655.1,
+  "return_std": 79.12641783879768,
+  "n": 20,
+  "soups": 15.3,
+  "wrong": 0.3,
+  "served": 15.0,
+  "in_order": 9.2,
+  "expired": 9.85
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0160.pt": {
+  "return": 692.35,
+  "return_std": 73.09806768991913,
+  "n": 20,
+  "soups": 16.1,
+  "wrong": 0.2,
+  "served": 15.9,
+  "in_order": 9.85,
+  "expired": 8.8
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0180.pt": {
+  "return": 665.45,
+  "return_std": 154.73508813452753,
+  "n": 20,
+  "soups": 15.55,
+  "wrong": 0.0,
+  "served": 15.55,
+  "in_order": 9.8,
+  "expired": 9.25
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0200.pt": {
+  "return": 646.1,
+  "return_std": 207.14871469550567,
+  "n": 20,
+  "soups": 15.5,
+  "wrong": 0.2,
+  "served": 15.3,
+  "in_order": 9.15,
+  "expired": 9.55
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0220.pt": {
+  "return": 662.05,
+  "return_std": 172.69263881242884,
+  "n": 20,
+  "soups": 15.8,
+  "wrong": 0.2,
+  "served": 15.6,
+  "in_order": 9.5,
+  "expired": 9.3
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0240.pt": {
+  "return": 723.55,
+  "return_std": 68.10468045589818,
+  "n": 20,
+  "soups": 16.75,
+  "wrong": 0.0,
+  "served": 16.75,
+  "in_order": 10.0,
+  "expired": 8.3
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0260.pt": {
+  "return": 719.45,
+  "return_std": 68.0091721755235,
+  "n": 20,
+  "soups": 16.6,
+  "wrong": 0.05,
+  "served": 16.55,
+  "in_order": 9.95,
+  "expired": 8.45
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0280.pt": {
+  "return": 722.9,
+  "return_std": 59.634637585886274,
+  "n": 20,
+  "soups": 16.8,
+  "wrong": 0.15,
+  "served": 16.65,
+  "in_order": 10.2,
+  "expired": 8.3
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0300.pt": {
+  "return": 690.3,
+  "return_std": 153.62066918224252,
+  "n": 20,
+  "soups": 16.05,
+  "wrong": 0.0,
+  "served": 16.05,
+  "in_order": 9.9,
+  "expired": 8.9
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0320.pt": {
+  "return": 676.3,
+  "return_std": 173.44483272787346,
+  "n": 20,
+  "soups": 15.85,
+  "wrong": 0.0,
+  "served": 15.85,
+  "in_order": 9.95,
+  "expired": 9.25
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0340.pt": {
+  "return": 674.5,
+  "return_std": 159.51159832438518,
+  "n": 20,
+  "soups": 15.8,
+  "wrong": 0.0,
+  "served": 15.8,
+  "in_order": 9.55,
+  "expired": 9.2
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0360.pt": {
+  "return": 698.3,
+  "return_std": 120.43301042488308,
+  "n": 20,
+  "soups": 16.3,
+  "wrong": 0.05,
+  "served": 16.25,
+  "in_order": 9.8,
+  "expired": 8.75
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0380.pt": {
+  "return": 718.75,
+  "return_std": 99.03578898559853,
+  "n": 20,
+  "soups": 16.7,
+  "wrong": 0.05,
+  "served": 16.65,
+  "in_order": 10.05,
+  "expired": 8.45
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0400.pt": {
+  "return": 726.9,
+  "return_std": 64.9152524450148,
+  "n": 20,
+  "soups": 16.75,
+  "wrong": 0.0,
+  "served": 16.75,
+  "in_order": 10.15,
+  "expired": 8.3
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0420.pt": {
+  "return": 718.85,
+  "return_std": 76.34610337142297,
+  "n": 20,
+  "soups": 16.65,
+  "wrong": 0.0,
+  "served": 16.65,
+  "in_order": 9.85,
+  "expired": 8.4
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0440.pt": {
+  "return": 734.3,
+  "return_std": 63.85381742699492,
+  "n": 20,
+  "soups": 16.9,
+  "wrong": 0.0,
+  "served": 16.9,
+  "in_order": 10.3,
+  "expired": 8.1
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0460.pt": {
+  "return": 735.25,
+  "return_std": 64.18011763778561,
+  "n": 20,
+  "soups": 16.95,
+  "wrong": 0.0,
+  "served": 16.95,
+  "in_order": 10.25,
+  "expired": 8.05
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0469.pt": {
+  "return": 735.45,
+  "return_std": 63.63055476734428,
+  "n": 20,
+  "soups": 16.95,
+  "wrong": 0.0,
+  "served": 16.95,
+  "in_order": 10.25,
+  "expired": 8.05
+ }
+}

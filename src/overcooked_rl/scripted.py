@@ -19,6 +19,7 @@ counters, and the other chef picks them up from there.
 `follow_orders=True` (env with the timed order queue, envs.EnvConfig.orders) gives each empty pot the recipe of
 the oldest open order that no pot or held soup already covers (oldest first, so streak tips are kept), and
 holds a finished soup until an open order matches it (a soup matching no order costs a penalty).
+`priority="value"` instead serves the highest-paying open order first (orders with per-recipe pay, EnvConfig.order_values).
 
 `epsilon` replaces each chef's action with a uniform random one with that probability,
 which diversifies demonstrations (useful for BC robustness).
@@ -116,9 +117,12 @@ def _add(c, d):
 
 
 class ScriptedJointPolicy:
-    def __init__(self, epsilon=0.0, seed=None, stuck_patience=3, follow_orders=False):
+    def __init__(self, epsilon=0.0, seed=None, stuck_patience=3, follow_orders=False, priority="fifo"):
         self.epsilon = epsilon
         self.follow_orders = follow_orders
+        # "fifo": oldest order first | "value": highest-paying order first (ties: oldest)
+        # "hold": cook each pot's default recipe like the naive expert, only hold soups no open order wants
+        self.priority = priority
         self.orders = None  # open orders (OrderQueue.view), oldest first, when following orders
         self._dyn_pref = {}
         self.rng = np.random.default_rng(seed)
@@ -159,7 +163,12 @@ class ScriptedJointPolicy:
     def _order_prefs(self, state):
         """Empty pot -> ingredient of the oldest open order not yet covered by a pot's contents or a held soup."""
         km = self.km
-        demand = [o["recipe"][0] for o in self.orders if len(set(o["recipe"])) == 1 and o["recipe"][0] in km.ings]
+        if self.priority == "hold":
+            return {}
+        orders = self.orders
+        if self.priority == "value":
+            orders = sorted(orders, key=lambda o: -o.get("value", 0))  # stable: oldest first among equals
+        demand = [o["recipe"][0] for o in orders if len(set(o["recipe"])) == 1 and o["recipe"][0] in km.ings]
         covered = []
         for p in km.pots:
             if state.has_object(p):

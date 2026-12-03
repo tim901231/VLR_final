@@ -1,0 +1,41 @@
+% CVPR 2027 template (https://github.com/cvpr-org/author-kit, release CVPR2027-v1)
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+% \usepackage{cvpr}              % camera-ready
+\usepackage[pagenumbers]{cvpr}   % course report: no review line numbers, keep page numbers
+% \usepackage[review]{cvpr}      % review version
+
+\input{preamble}
+\usepackage{booktabs,multirow,graphicx,amsmath,amssymb}
+
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+\def\confName{CVPR}
+\def\confYear{2027}
+
+\title{Let Him Cook: Is the Vision Agent Ready to Cook?}
+
+\author{Chung-Ting Tsai \qquad Hao-Tang Tsui \qquad Pang-Chi Lo \qquad Yu-Rou Tuan\\
+Carnegie Mellon University\\
+{\tt\small \{chungtit, henrytsu, pangchil, yourout\}@andrew.cmu.edu}}
+
+\begin{document}
+\maketitle
+\input{fig/teaser}
+\input{sec/0_abstract}
+\input{sec/1_intro}
+\input{sec/2_related}
+\input{sec/3_env}
+\input{sec/4_state}
+\input{sec/5_policy}
+\input{sec/6_orders}
+\input{sec/7_rush}
+\input{sec/8_qual}
+\input{sec/9_conclusion}
+{
+    \small
+    \bibliographystyle{ieeenat_fullname}
+    \bibliography{main}
+}
+\end{document}

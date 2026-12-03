@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Let Him Cook: Is the Vision Agent Ready to Cook?</title>
+<meta name="description" content="CMU 16-824 project: what does a vision agent need to learn to play Overcooked from pixels?">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="hero">
+  <h1>Let Him Cook: Is the Vision Agent Ready to Cook?</h1>
+  <p class="authors">Chung-Ting Tsai &nbsp;·&nbsp; Hao-Tang Tsui &nbsp;·&nbsp; Pang-Chi Lo &nbsp;·&nbsp; Yu-Rou Tuan</p>
+  <p class="affil">Carnegie Mellon University &nbsp;·&nbsp; 16-824 Visual Learning and Recognition</p>
+  <nav class="links">
+    <a class="btn" href="https://github.com/tim901231/VLR_final">Code</a>
+    <a class="btn disabled" title="coming soon">Paper (soon)</a>
+  </nav>
+</header>
+
+<main>
+
+<figure class="wide">
+  <img src="assets/images/teaser.png" alt="Overview: 2D Overcooked-AI, our 3D view, a CNN, and the two questions">
+  <figcaption>We render the 2D Overcooked-AI benchmark in 3D and ask what a vision encoder learns: can it read the
+  full game state (Q1), and what does it keep when it learns to play (Q2)?</figcaption>
+</figure>
+
+<section>
+  <h2>Summary</h2>
+  <p>Agents that are given the exact game state play Overcooked well, but a vision-language model that only sees the
+  screen cannot deliver a single soup. We ask what a vision agent actually needs to learn in order to cook.</p>
+  <ul class="findings">
+    <li><b>A CNN can read the game state from frames,</b> but only if it is trained with a moving camera. With a fixed
+    camera, every encoder just memorises where things appear on the screen.</li>
+    <li><b>A policy does not need the full state.</b> A pixel policy trained with behaviour cloning and PPO plays as
+    well as one given the true state, but its encoder keeps only what it acts on: chefs, pots, soups and the orders.</li>
+    <li><b>RL can go beyond its teacher.</b> In a busy "rush hour" restaurant, PPO from pixels beats the scripted
+    teacher it imitated and finds the same routine as the best rule we could write by hand.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>A 3D Overcooked-AI environment</h2>
+  <p>Overcooked-AI draws the kitchen as 2D sprites, and the chefs jump from tile to tile. We draw the same game with a
+  3D renderer that runs on the GPU fast enough for RL: perspective, lighting, smooth walking, cooking progress bars,
+  and a camera that follows the chefs like the real game. Customer orders appear as tickets at the top of the
+  screen.</p>
+  <video class="wide" src="assets/videos/env.mp4" autoplay muted loop playsinline></video>
+  <p class="cap">Same game, left to right: the original 2D renderer, our 3D renderer with a fixed camera, and with the
+  follow camera that our agents see.</p>
+</section>
+
+<section>
+  <h2>Q1: Can a vision encoder read the state?</h2>
+  <p>We train a small decoder to predict every tile of the kitchen from one frame, without telling it where the tiles
+  are. Trained on a fixed camera, it learns <i>where</i> each tile usually is on the screen, and fails as soon as the
+  camera moves. Trained on the follow camera, it has to find tiles from what it sees, and reads the state almost
+  perfectly.</p>
+  <video class="wide" src="assets/videos/camera.mp4" autoplay muted loop playsinline></video>
+  <p class="cap">The same follow-camera frames, read by an encoder trained on the fixed camera (orange) and on the
+  follow camera (blue). Red outlines are tiles read wrong.</p>
+</section>
+
+<section>
+  <h2>Q2: What does a policy keep when it learns to play?</h2>
+  <p>We train one network to control both chefs from their own camera view: first by imitating a scripted expert
+  (behaviour cloning), then with PPO. After PPO it plays as well as the expert.</p>
+  <video class="wide" src="assets/videos/expert_bc_ppo.mp4" autoplay muted loop playsinline></video>
+  <p class="cap">The same game played by the scripted expert, the imitation policy, and the policy after PPO.</p>
+
+  <p>Linear probes on the policy's CNN show what it knows about the game during training. Imitation builds up the
+  state step by step, chef positions first. PPO then improves the score five times while the probe stays flat: it
+  learns to <i>use</i> the features better, not to see more.</p>
+  <video class="narrow" src="assets/videos/probe_curve.mp4" autoplay muted loop playsinline></video>
+  <p class="cap">Top: what a linear probe can read from the policy's CNN. Bottom: game score. Behaviour cloning on the
+  left, PPO on the right.</p>
+</section>
+
+<section>
+  <h2>Can RL beat its teacher? Rush hour</h2>
+  <p>With the normal order rules the expert is already near perfect, so there is nothing for RL to improve. In
+  <b>rush hour</b>, orders arrive twice as often, wait less than half as long, and tomato soup pays three times as
+  much. The teacher, which always cooks the oldest order, is now far from the best rule we could write.</p>
+  <video class="wide" src="assets/videos/rush_compare.mp4" autoplay muted loop playsinline></video>
+  <p class="cap">One rush-hour game. Left: the teacher the policy imitated. Middle: our PPO policy, which only sees
+  pixels. Right: the best hand-written rule, which reads the exact game state.</p>
+  <p>PPO beats its teacher by a wide margin and reaches the level of the best rule. Looking at the games shows how:
+  without being told, it uses the left pot (next to the onions) only for onion soup and the right pot only for tomato
+  soup, keeps both pots cooking, and almost never stands still. The best hand-written rule turns out to do the same.</p>
+  <p>Can anything beat that rule? A PPO policy given the exact game state ends at the same score, so in this small
+  kitchen the best rule is already about as good as it gets. The difference is what each one needs: the rule reads
+  the exact state and was designed by hand, while our policy gets there from pixels and a weak teacher.</p>
+</section>
+
+<section>
+  <h2>Where does the policy look?</h2>
+  <p>We hide one small patch of the frame at a time and measure how much the policy's output changes. Its action
+  depends mostly on the area around its own chef, which decides the next step. Its value, the guess of future reward,
+  depends on the order tickets and the pots.</p>
+  <video class="wide" src="assets/videos/policy_attention.mp4" autoplay muted loop playsinline></video>
+  <p class="cap">The rush-hour PPO policy's own 224&nbsp;px view (it is the blue chef), with occlusion maps for its
+  action and its value. Brighter = hiding that patch changes the output more.</p>
+
+  <figure class="wide">
+    <img src="assets/images/qual.png" alt="Qualitative results: probe readout, occlusion maps and pot timelines">
+    <figcaption>(a) A linear probe still finds the chefs and soups in the policy's features, but not the spare
+    ingredients on the counters. (b) Action and value maps. (c) The two pots in one rush-hour game: PPO keeps one pot
+    per recipe and both pots busy.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Citation</h2>
+<pre class="bib">@misc{letHimCook2026,
+  title  = {Let Him Cook: Is the Vision Agent Ready to Cook?},
+  author = {Tsai, Chung-Ting and Tsui, Hao-Tang and Lo, Pang-Chi and Tuan, Yu-Rou},
+  note   = {CMU 16-824 course project},
+  year   = {2026}
+}</pre>
+</section>
+
+</main>
+
+<footer>Built on <a href="https://github.com/HumanCompatibleAI/overcooked_ai">Overcooked-AI</a>.</footer>
+</body>
+</html>

@@ -1,0 +1,528 @@
+{
+ "random": [
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step0.pt",
+   "stage": "bc",
+   "x": 0,
+   "drift_from_init": 0.0,
+   "drift_from_bc_end": 0.9330499768257141,
+   "cka_to_bc_end": 0.017574710497010024,
+   "cka_to_state_cnn": 0.21000122742323463
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step10.pt",
+   "stage": "bc",
+   "x": 10,
+   "drift_from_init": 0.1982051283121109,
+   "drift_from_bc_end": 0.9227771162986755,
+   "cka_to_bc_end": 0.03166046714279873,
+   "cka_to_state_cnn": 0.2131675153540722
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step25.pt",
+   "stage": "bc",
+   "x": 25,
+   "drift_from_init": 0.3133692741394043,
+   "drift_from_bc_end": 0.9075791239738464,
+   "cka_to_bc_end": 0.5438687149004328,
+   "cka_to_state_cnn": 0.11659601250901878
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step50.pt",
+   "stage": "bc",
+   "x": 50,
+   "drift_from_init": 0.4079461395740509,
+   "drift_from_bc_end": 0.8899763822555542,
+   "cka_to_bc_end": 0.7529175144639071,
+   "cka_to_state_cnn": 0.17926456401374144
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step100.pt",
+   "stage": "bc",
+   "x": 100,
+   "drift_from_init": 0.5267916917800903,
+   "drift_from_bc_end": 0.8584242463111877,
+   "cka_to_bc_end": 0.6740431547264272,
+   "cka_to_state_cnn": 0.13267382677654588
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step200.pt",
+   "stage": "bc",
+   "x": 200,
+   "drift_from_init": 0.6873947978019714,
+   "drift_from_bc_end": 0.8128427267074585,
+   "cka_to_bc_end": 0.8237439695696339,
+   "cka_to_state_cnn": 0.1550534699598013
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step400.pt",
+   "stage": "bc",
+   "x": 400,
+   "drift_from_init": 0.851992130279541,
+   "drift_from_bc_end": 0.7611902356147766,
+   "cka_to_bc_end": 0.8705962341001735,
+   "cka_to_state_cnn": 0.1719204494204176
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step700.pt",
+   "stage": "bc",
+   "x": 700,
+   "drift_from_init": 1.0449714660644531,
+   "drift_from_bc_end": 0.6994940638542175,
+   "cka_to_bc_end": 0.8506089401845941,
+   "cka_to_state_cnn": 0.1534655259935658
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step1000.pt",
+   "stage": "bc",
+   "x": 1000,
+   "drift_from_init": 1.2256940603256226,
+   "drift_from_bc_end": 0.63829505443573,
+   "cka_to_bc_end": 0.9293539085005292,
+   "cka_to_state_cnn": 0.167267400300433
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step1500.pt",
+   "stage": "bc",
+   "x": 1500,
+   "drift_from_init": 1.491644263267517,
+   "drift_from_bc_end": 0.5487721562385559,
+   "cka_to_bc_end": 0.9290462319762987,
+   "cka_to_state_cnn": 0.17425780524538104
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step2000.pt",
+   "stage": "bc",
+   "x": 2000,
+   "drift_from_init": 1.7425041198730469,
+   "drift_from_bc_end": 0.4632790684700012,
+   "cka_to_bc_end": 0.9590295643786945,
+   "cka_to_state_cnn": 0.17425635023836156
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc_step3000.pt",
+   "stage": "bc",
+   "x": 3000,
+   "drift_from_init": 2.2497403621673584,
+   "drift_from_bc_end": 0.2879272997379303,
+   "cka_to_bc_end": 0.9653350698204884,
+   "cka_to_state_cnn": 0.1706291369177546
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow/bc.pt",
+   "stage": "bc",
+   "x": 4230,
+   "drift_from_init": 2.8573801517486572,
+   "drift_from_bc_end": 0.0,
+   "cka_to_bc_end": 1.0,
+   "cka_to_state_cnn": 0.17846648236323778
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0010.pt",
+   "stage": "ppo",
+   "x": 10,
+   "drift_from_init": 2.8580219745635986,
+   "drift_from_bc_end": 0.03663352504372597,
+   "cka_to_bc_end": 0.9869857936421275,
+   "cka_to_state_cnn": 0.18443883199646366
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0020.pt",
+   "stage": "ppo",
+   "x": 20,
+   "drift_from_init": 2.8762009143829346,
+   "drift_from_bc_end": 0.06270109117031097,
+   "cka_to_bc_end": 0.968878244495275,
+   "cka_to_state_cnn": 0.1811167806501615
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0030.pt",
+   "stage": "ppo",
+   "x": 30,
+   "drift_from_init": 2.8866424560546875,
+   "drift_from_bc_end": 0.07438241690397263,
+   "cka_to_bc_end": 0.9620344567494239,
+   "cka_to_state_cnn": 0.18534089323404085
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0040.pt",
+   "stage": "ppo",
+   "x": 40,
+   "drift_from_init": 2.8921215534210205,
+   "drift_from_bc_end": 0.08106409758329391,
+   "cka_to_bc_end": 0.958270802463839,
+   "cka_to_state_cnn": 0.18836128971460586
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0050.pt",
+   "stage": "ppo",
+   "x": 50,
+   "drift_from_init": 2.8945417404174805,
+   "drift_from_bc_end": 0.08420446515083313,
+   "cka_to_bc_end": 0.9512477036242193,
+   "cka_to_state_cnn": 0.19173167091369975
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0060.pt",
+   "stage": "ppo",
+   "x": 60,
+   "drift_from_init": 2.896489143371582,
+   "drift_from_bc_end": 0.08650912344455719,
+   "cka_to_bc_end": 0.9479518432621146,
+   "cka_to_state_cnn": 0.19440950916481006
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0070.pt",
+   "stage": "ppo",
+   "x": 70,
+   "drift_from_init": 2.897768020629883,
+   "drift_from_bc_end": 0.08818059414625168,
+   "cka_to_bc_end": 0.9493397282169875,
+   "cka_to_state_cnn": 0.19171310437377556
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0080.pt",
+   "stage": "ppo",
+   "x": 80,
+   "drift_from_init": 2.899322748184204,
+   "drift_from_bc_end": 0.09003788977861404,
+   "cka_to_bc_end": 0.9541967155863483,
+   "cka_to_state_cnn": 0.18542994502102308
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0090.pt",
+   "stage": "ppo",
+   "x": 90,
+   "drift_from_init": 2.900789737701416,
+   "drift_from_bc_end": 0.09104067087173462,
+   "cka_to_bc_end": 0.9535651621535922,
+   "cka_to_state_cnn": 0.1862460144111282
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0100.pt",
+   "stage": "ppo",
+   "x": 100,
+   "drift_from_init": 2.9022216796875,
+   "drift_from_bc_end": 0.09230125695466995,
+   "cka_to_bc_end": 0.9475372130419127,
+   "cka_to_state_cnn": 0.1906717178055901
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0110.pt",
+   "stage": "ppo",
+   "x": 110,
+   "drift_from_init": 2.903207778930664,
+   "drift_from_bc_end": 0.09323990345001221,
+   "cka_to_bc_end": 0.9471031472893081,
+   "cka_to_state_cnn": 0.18997582374525457
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0120.pt",
+   "stage": "ppo",
+   "x": 120,
+   "drift_from_init": 2.904245615005493,
+   "drift_from_bc_end": 0.09365818649530411,
+   "cka_to_bc_end": 0.9469014082202739,
+   "cka_to_state_cnn": 0.1901564693938142
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0130.pt",
+   "stage": "ppo",
+   "x": 130,
+   "drift_from_init": 2.9045612812042236,
+   "drift_from_bc_end": 0.09397916495800018,
+   "cka_to_bc_end": 0.947737430011895,
+   "cka_to_state_cnn": 0.19027306268167496
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0140.pt",
+   "stage": "ppo",
+   "x": 140,
+   "drift_from_init": 2.9046876430511475,
+   "drift_from_bc_end": 0.09420717507600784,
+   "cka_to_bc_end": 0.9490276258388349,
+   "cka_to_state_cnn": 0.19144862827004636
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0150.pt",
+   "stage": "ppo",
+   "x": 150,
+   "drift_from_init": 2.9048664569854736,
+   "drift_from_bc_end": 0.09424848109483719,
+   "cka_to_bc_end": 0.9475647423040681,
+   "cka_to_state_cnn": 0.19217012054095345
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow/ppo_u0157.pt",
+   "stage": "ppo",
+   "x": 157,
+   "drift_from_init": 2.9048757553100586,
+   "drift_from_bc_end": 0.0943434089422226,
+   "cka_to_bc_end": 0.9472222452306837,
+   "cka_to_state_cnn": 0.19216255746341512
+  }
+ ],
+ "pretrained": [
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step0.pt",
+   "stage": "bc",
+   "x": 0,
+   "drift_from_init": 0.0,
+   "drift_from_bc_end": 0.8370506763458252,
+   "cka_to_bc_end": 0.29401001479217476,
+   "cka_to_state_cnn": 0.9999999912933153
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step10.pt",
+   "stage": "bc",
+   "x": 10,
+   "drift_from_init": 0.12416482716798782,
+   "drift_from_bc_end": 0.8309382200241089,
+   "cka_to_bc_end": 0.3793969989158386,
+   "cka_to_state_cnn": 0.3955342594576431
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step25.pt",
+   "stage": "bc",
+   "x": 25,
+   "drift_from_init": 0.24036052823066711,
+   "drift_from_bc_end": 0.8162065744400024,
+   "cka_to_bc_end": 0.6139295511393312,
+   "cka_to_state_cnn": 0.246784253762793
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step50.pt",
+   "stage": "bc",
+   "x": 50,
+   "drift_from_init": 0.33618026971817017,
+   "drift_from_bc_end": 0.7996084094047546,
+   "cka_to_bc_end": 0.5764005366638605,
+   "cka_to_state_cnn": 0.17243725590185668
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step100.pt",
+   "stage": "bc",
+   "x": 100,
+   "drift_from_init": 0.40754881501197815,
+   "drift_from_bc_end": 0.7787555456161499,
+   "cka_to_bc_end": 0.6523746315210126,
+   "cka_to_state_cnn": 0.2056440819877575
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step200.pt",
+   "stage": "bc",
+   "x": 200,
+   "drift_from_init": 0.47321364283561707,
+   "drift_from_bc_end": 0.7558973431587219,
+   "cka_to_bc_end": 0.6370770091515517,
+   "cka_to_state_cnn": 0.18466863638655567
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step400.pt",
+   "stage": "bc",
+   "x": 400,
+   "drift_from_init": 0.5698332786560059,
+   "drift_from_bc_end": 0.7187854647636414,
+   "cka_to_bc_end": 0.6482252799136249,
+   "cka_to_state_cnn": 0.1829962192597895
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step700.pt",
+   "stage": "bc",
+   "x": 700,
+   "drift_from_init": 0.6890764236450195,
+   "drift_from_bc_end": 0.6703205704689026,
+   "cka_to_bc_end": 0.6419343790638821,
+   "cka_to_state_cnn": 0.18765142599086387
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step1000.pt",
+   "stage": "bc",
+   "x": 1000,
+   "drift_from_init": 0.796710193157196,
+   "drift_from_bc_end": 0.6233354210853577,
+   "cka_to_bc_end": 0.7516561816079496,
+   "cka_to_state_cnn": 0.22964901061080933
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step1500.pt",
+   "stage": "bc",
+   "x": 1500,
+   "drift_from_init": 0.974139392375946,
+   "drift_from_bc_end": 0.5464301705360413,
+   "cka_to_bc_end": 0.7914887929334614,
+   "cka_to_state_cnn": 0.2409215659299604
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step2000.pt",
+   "stage": "bc",
+   "x": 2000,
+   "drift_from_init": 1.143853783607483,
+   "drift_from_bc_end": 0.4695272147655487,
+   "cka_to_bc_end": 0.7837667227713011,
+   "cka_to_state_cnn": 0.24616265391385142
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc_step3000.pt",
+   "stage": "bc",
+   "x": 3000,
+   "drift_from_init": 1.482979416847229,
+   "drift_from_bc_end": 0.30867958068847656,
+   "cka_to_bc_end": 0.9323501305434444,
+   "cka_to_state_cnn": 0.27426862280360875
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/bc_cnn8_follow_pre/bc.pt",
+   "stage": "bc",
+   "x": 4230,
+   "drift_from_init": 1.8783081769943237,
+   "drift_from_bc_end": 0.0,
+   "cka_to_bc_end": 1.0,
+   "cka_to_state_cnn": 0.294009848966946
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0010.pt",
+   "stage": "ppo",
+   "x": 10,
+   "drift_from_init": 1.8784358501434326,
+   "drift_from_bc_end": 0.05109405517578125,
+   "cka_to_bc_end": 0.9307061994465557,
+   "cka_to_state_cnn": 0.2971652966721009
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0020.pt",
+   "stage": "ppo",
+   "x": 20,
+   "drift_from_init": 1.887221336364746,
+   "drift_from_bc_end": 0.08355075865983963,
+   "cka_to_bc_end": 0.8615063967342353,
+   "cka_to_state_cnn": 0.3129732157866622
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0030.pt",
+   "stage": "ppo",
+   "x": 30,
+   "drift_from_init": 1.8919601440429688,
+   "drift_from_bc_end": 0.09332390129566193,
+   "cka_to_bc_end": 0.8611327341181285,
+   "cka_to_state_cnn": 0.3011169742057467
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0040.pt",
+   "stage": "ppo",
+   "x": 40,
+   "drift_from_init": 1.8935190439224243,
+   "drift_from_bc_end": 0.09775509685277939,
+   "cka_to_bc_end": 0.8439749850108773,
+   "cka_to_state_cnn": 0.3117915146977207
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0050.pt",
+   "stage": "ppo",
+   "x": 50,
+   "drift_from_init": 1.8952019214630127,
+   "drift_from_bc_end": 0.10135325789451599,
+   "cka_to_bc_end": 0.8494423036793579,
+   "cka_to_state_cnn": 0.31337791314066404
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0060.pt",
+   "stage": "ppo",
+   "x": 60,
+   "drift_from_init": 1.8964554071426392,
+   "drift_from_bc_end": 0.1036224216222763,
+   "cka_to_bc_end": 0.8522290458943432,
+   "cka_to_state_cnn": 0.3099309202260661
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0070.pt",
+   "stage": "ppo",
+   "x": 70,
+   "drift_from_init": 1.8973186016082764,
+   "drift_from_bc_end": 0.10612998902797699,
+   "cka_to_bc_end": 0.8313214443010166,
+   "cka_to_state_cnn": 0.3170719914894107
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0080.pt",
+   "stage": "ppo",
+   "x": 80,
+   "drift_from_init": 1.8981351852416992,
+   "drift_from_bc_end": 0.1086156964302063,
+   "cka_to_bc_end": 0.8325241814886573,
+   "cka_to_state_cnn": 0.3152680331992127
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0090.pt",
+   "stage": "ppo",
+   "x": 90,
+   "drift_from_init": 1.8984893560409546,
+   "drift_from_bc_end": 0.11017671972513199,
+   "cka_to_bc_end": 0.8216421333378543,
+   "cka_to_state_cnn": 0.3110638476898132
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0100.pt",
+   "stage": "ppo",
+   "x": 100,
+   "drift_from_init": 1.898723840713501,
+   "drift_from_bc_end": 0.11098894476890564,
+   "cka_to_bc_end": 0.8274527657786869,
+   "cka_to_state_cnn": 0.3127865929338968
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0110.pt",
+   "stage": "ppo",
+   "x": 110,
+   "drift_from_init": 1.8995187282562256,
+   "drift_from_bc_end": 0.11276152729988098,
+   "cka_to_bc_end": 0.8239173151365532,
+   "cka_to_state_cnn": 0.30055649636857495
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0120.pt",
+   "stage": "ppo",
+   "x": 120,
+   "drift_from_init": 1.9001802206039429,
+   "drift_from_bc_end": 0.11336753517389297,
+   "cka_to_bc_end": 0.8344448512901641,
+   "cka_to_state_cnn": 0.2986293476579443
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0130.pt",
+   "stage": "ppo",
+   "x": 130,
+   "drift_from_init": 1.9005885124206543,
+   "drift_from_bc_end": 0.11355341970920563,
+   "cka_to_bc_end": 0.832944696267305,
+   "cka_to_state_cnn": 0.3045735386494579
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0140.pt",
+   "stage": "ppo",
+   "x": 140,
+   "drift_from_init": 1.9007362127304077,
+   "drift_from_bc_end": 0.11378752440214157,
+   "cka_to_bc_end": 0.8339580823862416,
+   "cka_to_state_cnn": 0.3024438213040604
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0150.pt",
+   "stage": "ppo",
+   "x": 150,
+   "drift_from_init": 1.9008477926254272,
+   "drift_from_bc_end": 0.11386501044034958,
+   "cka_to_bc_end": 0.8335338936119149,
+   "cka_to_state_cnn": 0.3045228939239702
+  },
+  {
+   "ckpt": "/workspace/overcook/rl_soup_rush/ppo_cnn8_follow_pre/ppo_u0157.pt",
+   "stage": "ppo",
+   "x": 157,
+   "drift_from_init": 1.9008822441101074,
+   "drift_from_bc_end": 0.11385379731655121,
+   "cka_to_bc_end": 0.8318018841045212,
+   "cka_to_state_cnn": 0.30312716876053314
+  }
+ ]
+}

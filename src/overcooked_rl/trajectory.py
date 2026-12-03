@@ -97,6 +97,10 @@ def load_bc_dataset(roots, obs_type="featurized", min_return=None, pixel_size=64
             o = render_pixels(ep, pixel_size, camera=camera, ego=True)[:-1]  # (T, 2, S, S, 3) uint8, obs before each action
         else:
             o = ep[f"obs_{obs_type}"].astype(np.float32)  # (T, 2, ...)
+            if obs_type == "lossless" and ep.get("orders"):  # timed orders: append the ticket planes, as the env does
+                from overcooked_rl.envs import order_planes
+                pl = np.stack([order_planes(od, *o.shape[2:4]) for od in ep["orders"][:len(o)]])
+                o = np.concatenate([o, np.repeat(pl[:, None], 2, 1)], -1)
         obs.append(o.reshape(-1, *o.shape[2:]))
         acts.append(ep["actions"].astype(np.int64).reshape(-1))
         ids.append(np.full(o.shape[0] * 2, k))

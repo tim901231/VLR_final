@@ -1,0 +1,52 @@
+{
+ "expert_fifo": {
+  "return": 513.75,
+  "tomato": 6.8,
+  "onion": 6.55,
+  "expired": 11.3,
+  "wrong": 0.0,
+  "in_order": 9.15,
+  "return_std": 68.3921596383679,
+  "tomato_share": 0.5093632958801498
+ },
+ "expert_value": {
+  "return": 552.75,
+  "tomato": 8.1,
+  "onion": 5.0,
+  "expired": 11.55,
+  "wrong": 0.0,
+  "in_order": 9.0,
+  "return_std": 54.3781895616248,
+  "tomato_share": 0.6183206106870229
+ },
+ "expert_naive": {
+  "return": 708.5,
+  "tomato": 8.5,
+  "onion": 8.45,
+  "expired": 8.55,
+  "wrong": 1.05,
+  "in_order": 10.55,
+  "return_std": 71.66275183105935,
+  "tomato_share": 0.5014749262536874
+ },
+ "expert_hold": {
+  "return": 734.1,
+  "tomato": 8.75,
+  "onion": 8.2,
+  "expired": 8.2,
+  "wrong": 0.0,
+  "in_order": 10.45,
+  "return_std": 51.60997965510159,
+  "tomato_share": 0.5162241887905605
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_cnn8_hold/ppo_u0469.pt": {
+  "return": 714.65,
+  "tomato": 8.65,
+  "onion": 8.05,
+  "expired": 8.35,
+  "wrong": 0.25,
+  "in_order": 9.85,
+  "return_std": 68.29002489383058,
+  "tomato_share": 0.5179640718562873
+ }
+}

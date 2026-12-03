@@ -45,6 +45,11 @@ class PPOArgs:
     pixel_size: int = 64
     camera: str = "fixed"  # pixels: fixed | follow
     orders: bool = False  # timed random order queue as the reward, tickets drawn on pixel observations
+    order_interval: int = 30  # order-queue rules, see envs.EnvConfig
+    order_patience: int = 150
+    order_values: str = ""
+    order_expire_penalty: float = 10.0
+    order_tip_step: int = 4
     level: str = "primitive"  # primitive | subtask | tile (planner-executed options, semi-MDP)
     subtask_wait: int = 3
     planner: str = "central"  # macro levels: central (joint prioritised planning) | decentral (own path only)
@@ -130,7 +135,10 @@ def train(args: PPOArgs):
 
     env_cfg = EnvConfig(args.layout, args.horizon, args.old_dynamics, args.obs_type, args.pixel_size, args.camera,
                         level=args.level, gamma=args.gamma, subtask_wait=args.subtask_wait,
-                        planner=args.planner, subtask_mask=args.subtask_mask, orders=args.orders)
+                        planner=args.planner, subtask_mask=args.subtask_mask, orders=args.orders,
+                        order_interval=args.order_interval, order_patience=args.order_patience,
+                        order_values=args.order_values, order_expire_penalty=args.order_expire_penalty,
+                        order_tip_step=args.order_tip_step)
     envs = SubprocVecEnv(env_cfg, args.num_envs, args.num_workers, seed=args.seed)
     obs_shape, N, T = envs.obs_shape, args.num_envs, args.num_steps
     obs_dtype = torch.uint8 if envs.obs_dtype == np.uint8 else torch.float32  # pixels stay uint8

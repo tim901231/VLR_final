@@ -1,0 +1,18 @@
+\section{Related Work}
+\label{sec:related}
+
+\noindent\textbf{Overcooked agents.} Overcooked-AI~\cite{carroll2019utility} was built to study coordination with
+humans, and OvercookedV2~\cite{gessler2025overcookedv2} adds harder tests of coordination. Agents in both read a
+symbolic state. Language-model agents have also been tested on Overcooked, either through text descriptions of the
+state~\cite{agashe2023llmcoordination,sun2025collab} or on raw game frames, where current models often
+struggle~\cite{paglieri2025balrog}. We keep the game rules but give agents only rendered frames.
+
+\noindent\textbf{Visual encoders for control.} Pixel policies are often trained end to end with small CNNs such
+as the IMPALA network~\cite{espeholt2018impala}, sometimes on procedurally generated levels so that they
+generalise~\cite{cobbe2020procgen}. Another option is to reuse frozen pretrained encoders~\cite{parisi2022unsurprising}
+such as DINOv2/v3~\cite{oquab2024dinov2,simeoni2025dinov3}. We compare both for reading the state and for acting.
+
+\noindent\textbf{Probing what networks learn.} Linear probes~\cite{alain2016probes} test what information a
+representation makes easy to read out. Li \etal~\cite{li2023othello} found that a model trained only to predict Othello
+moves builds an internal board state. We apply the same idea to the CNN inside a pixel policy at every stage of
+training, and use linear CKA~\cite{kornblith2019similarity} to measure how much its features change.

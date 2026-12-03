@@ -14,6 +14,7 @@ Rules (all timings in env ticks, so training and the web game share them):
   * A soup matching no open order is thrown away and costs `wrong_penalty` (default 0;
     soup_rush uses 10), and resets the streak.
   * An order that runs out of time costs `expire_penalty` and resets the streak.
+  * `values` (optional) gives some recipes a different base pay than `base` (e.g. tomato soup 40).
   * The score never drops below 0.
 
 Typical use (wraps OvercookedEnv.step):
@@ -49,7 +50,8 @@ def deliveries(mdp, prev_state, joint_action):
 
 class OrderQueue:
     def __init__(self, recipes, seed=0, start_orders=3, max_orders=4, interval=56,
-                 patience=280, base=20, tip_step=4, tip_max=12, expire_penalty=10, wrong_penalty=0, speed_bonus=0):
+                 patience=280, base=20, tip_step=4, tip_max=12, expire_penalty=10, wrong_penalty=0, speed_bonus=0,
+                 values=None):
         self.recipes = [tuple(sorted(r)) for r in recipes]
         self.seed = seed
         self.start_orders = start_orders
@@ -62,6 +64,8 @@ class OrderQueue:
         self.expire_penalty = expire_penalty
         self.wrong_penalty = wrong_penalty
         self.speed_bonus = speed_bonus
+        # optional per-recipe base pay, keyed by the recipe's ingredient tuple (e.g. tomato soup pays more)
+        self.values = {tuple(sorted(k)): float(v) for k, v in (values or {}).items()}
         self.last_raw = 0  # reward of the last step before the score's floor at 0 (for RL)
         self.reset()
 
@@ -110,7 +114,7 @@ class OrderQueue:
                 tip = min(self.tip_step * self.streak, self.tip_max)
             else:
                 self.streak = 0
-            raw += self.base + tip + fast
+            raw += self.value(recipe) + tip + fast
             self.served += 1
             self.in_order += int(idx == 0)
             events.append({"type": "served", "id": order["id"], "recipe": list(recipe),
@@ -129,10 +133,14 @@ class OrderQueue:
         self.last_raw = raw
         return self.score - before, events
 
+    def value(self, recipe):
+        return self.values.get(tuple(sorted(recipe)), self.base)
+
     def view(self, t):
         """Open orders for drawing: oldest first, with the fraction of time left."""
         return [{"id": o["id"], "recipe": list(o["recipe"]),
-                 "left": max(0.0, (o["deadline"] - t) / self.patience)} for o in self.orders]
+                 "left": max(0.0, (o["deadline"] - t) / self.patience), "value": self.value(o["recipe"])}
+                for o in self.orders]
 
     def to_dict(self):
         return {"orders": [dict(o, recipe=list(o["recipe"])) for o in self.orders],

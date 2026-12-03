@@ -58,6 +58,10 @@ class EnvConfig:
     order_start: int = 2
     order_max: int = 4
     order_speed_bonus: float = 10.0
+    # per-recipe base pay, e.g. "tomato=40" (3-tomato soup pays 40, others the default 20). "" = all 20
+    order_values: str = ""
+    order_expire_penalty: float = 10.0
+    order_tip_step: int = 4  # streak tip for serving the oldest order: tip_step, 2*tip_step, ... (cap 3*tip_step)
 
     def to_dict(self):
         return asdict(self)
@@ -105,6 +109,19 @@ def featurize(base_env: OvercookedEnv, state, obs_type: str) -> np.ndarray:
     return np.stack(obs).astype(np.float32)
 
 
+ORDER_SLOTS = 4  # lossless obs with timed orders: per open order (oldest first) 3 planes = onion, tomato, time left
+
+
+def order_planes(orders, w, h):
+    """(w, h, 3*ORDER_SLOTS) float32 planes describing the open orders, broadcast over the grid."""
+    out = np.zeros((w, h, 3 * ORDER_SLOTS), np.float32)
+    for k, o in enumerate((orders or [])[:ORDER_SLOTS]):
+        ing = o["recipe"][0]
+        out[..., 3 * k + (0 if ing == "onion" else 1)] = 1.0
+        out[..., 3 * k + 2] = o["left"]
+    return out
+
+
 _GL_CTX = None  # one EGL context per process, shared by all renderers in it
 
 
@@ -121,12 +138,23 @@ def make_renderer(mdp, size: int, camera: str = "fixed"):
     return Renderer3D(mdp, width=size, height=size, ss=2, camera=camera, follow_smooth=0.0, ctx=_GL_CTX)
 
 
+def parse_order_values(spec: str):
+    """"tomato=40,onion=20" -> {("tomato",)*3: 40.0, ...} (single-ingredient 3-soups)."""
+    out = {}
+    for part in filter(None, (spec or "").split(",")):
+        k, v = part.split("=")
+        out[(k.strip(),) * 3] = float(v)
+    return out
+
+
 def make_queue(mdp, cfg: EnvConfig, seed=0):
     from overcooked_ai_py.mdp.order_queue import OrderQueue
 
     return OrderQueue.for_mdp(mdp, seed=seed, start_orders=cfg.order_start, max_orders=cfg.order_max,
-                              interval=cfg.order_interval, patience=cfg.order_patience, expire_penalty=10,
-                              wrong_penalty=10, speed_bonus=cfg.order_speed_bonus)
+                              interval=cfg.order_interval, patience=cfg.order_patience, expire_penalty=cfg.order_expire_penalty,
+                              tip_step=cfg.order_tip_step, tip_max=3 * cfg.order_tip_step,
+                              wrong_penalty=10, speed_bonus=cfg.order_speed_bonus,
+                              values=parse_order_values(cfg.order_values))
 
 
 def render_ego_pixels(renderer, state, hud=None) -> np.ndarray:
@@ -183,7 +211,13 @@ class OvercookedSelfPlayEnv:
             if orders is None and self.queue is not None and state is self.state:
                 orders = self.order_view(state)
             return render_ego_pixels(self.renderer, state, {"orders": orders} if orders is not None else None)
-        return featurize(self.base_env, state, self.cfg.obs_type)
+        obs = featurize(self.base_env, state, self.cfg.obs_type)
+        if self.cfg.obs_type == "lossless" and self.queue is not None:  # the true state includes the order tickets
+            if orders is None and state is self.state:
+                orders = self.order_view(state)
+            pl = order_planes(orders, *obs.shape[1:3])
+            obs = np.concatenate([obs, np.stack([pl, pl])], -1)
+        return obs
 
     def reset(self) -> np.ndarray:
         self.base_env.reset()

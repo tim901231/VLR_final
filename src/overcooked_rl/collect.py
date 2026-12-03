@@ -32,6 +32,14 @@ def make_policy(name, env_cfg, epsilon, seed, deterministic=False):
         from overcooked_rl.scripted import ScriptedJointPolicy
 
         return ScriptedJointPolicy(epsilon=epsilon, seed=seed, follow_orders=True), "claude_scripted_orders"
+    if name == "scripted_orders_value":  # serves the highest-paying open order first
+        from overcooked_rl.scripted import ScriptedJointPolicy
+
+        return ScriptedJointPolicy(epsilon=epsilon, seed=seed, follow_orders=True, priority="value"), "claude_scripted_orders_value"
+    if name == "scripted_orders_hold":  # cooks nonstop, serves only soups an open order wants
+        from overcooked_rl.scripted import ScriptedJointPolicy
+
+        return ScriptedJointPolicy(epsilon=epsilon, seed=seed, follow_orders=True, priority="hold"), "claude_scripted_orders_hold"
     if name == "greedy_human":
         from overcooked_rl.scripted import GreedyHumanJointPolicy
 
@@ -56,10 +64,17 @@ def main():
     p.add_argument("--deterministic", action="store_true", help="argmax actions for checkpoint policies")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--orders", action="store_true", help="timed random order queue as the reward (see envs.EnvConfig)")
+    p.add_argument("--order-interval", type=int, default=30)
+    p.add_argument("--order-patience", type=int, default=150)
+    p.add_argument("--order-values", default="", help='per-recipe pay, e.g. "tomato=60"')
+    p.add_argument("--order-expire-penalty", type=float, default=10.0)
+    p.add_argument("--order-tip-step", type=int, default=4)
     p.add_argument("--out", required=True)
     a = p.parse_args()
 
-    env_cfg = EnvConfig(a.layout, a.horizon, not a.new_dynamics, "featurized", orders=a.orders)
+    env_cfg = EnvConfig(a.layout, a.horizon, not a.new_dynamics, "featurized", orders=a.orders,
+                        order_interval=a.order_interval, order_patience=a.order_patience, order_values=a.order_values,
+                        order_expire_penalty=a.order_expire_penalty, order_tip_step=a.order_tip_step)
     if a.policy.endswith(".pt"):  # the env must produce the observations the network was trained on
         import torch
 
