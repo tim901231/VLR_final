@@ -52,6 +52,7 @@ main.bib            references (check new entries carefully, with real authors/v
 ```
 
 ## Build
+`main.pdf` is committed so everyone can read the current draft: rebuild it before committing report changes.
 ```
 pdflatex main && bibtex main && pdflatex main && pdflatex main
 # page where references start (content must end by page 6):
