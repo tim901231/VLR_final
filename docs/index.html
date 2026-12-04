@@ -70,6 +70,12 @@
   <video class="wide" src="assets/videos/expert_bc_ppo.mp4" autoplay muted loop playsinline></video>
   <p class="cap">The same game played by the scripted expert, the imitation policy, and the policy after PPO.</p>
 
+  <p>One network plays both chefs. Each chef gets its own first-person frame, in which it is always drawn in blue
+  ("me") and its partner in red, so the same weights can act for either chef.</p>
+  <video class="wide" src="assets/videos/two_views.mp4" autoplay muted loop playsinline></video>
+  <p class="cap">Left: the kitchen. Right: the two 224&nbsp;px frames the shared policy receives at the same moment,
+  one per chef.</p>
+
   <p>Linear probes on the policy's CNN show what it knows about the game during training. Imitation builds up the
   state step by step, chef positions first. PPO then improves the score five times while the probe stays flat: it
   learns to <i>use</i> the features better, not to see more.</p>
@@ -79,10 +85,23 @@
 </section>
 
 <section>
+  <h2>Does the policy read the orders?</h2>
+  <p>With customer orders, which soup to cook depends on the tickets at the top of the screen. To test whether the
+  policy really uses them, we let it play the same game while its screen shows the real tickets, tickets from a
+  different random order queue, or no tickets at all. The game always scores the real orders.</p>
+  <video class="wide" src="assets/videos/tickets.mp4" autoplay muted loop playsinline></video>
+  <p class="cap">The same order policy and the same game. With fake tickets it cooks soups nobody ordered (wrong
+  soups, bottom right); with no tickets it waits for orders it cannot see.</p>
+</section>
+
+<section>
   <h2>Can RL beat its teacher? Rush hour</h2>
   <p>With the normal order rules the expert is already near perfect, so there is nothing for RL to improve. In
   <b>rush hour</b>, orders arrive twice as often, wait less than half as long, and tomato soup pays three times as
   much. The teacher, which always cooks the oldest order, is now far from the best rule we could write.</p>
+  <video class="wide" src="assets/videos/rush_training.mp4" autoplay muted loop playsinline></video>
+  <p class="cap">The same rush-hour game played by our policy at four points of training. Imitation alone copies the
+  teacher poorly; PPO first learns to deliver at all, then to keep both pots busy.</p>
   <video class="wide" src="assets/videos/rush_compare.mp4" autoplay muted loop playsinline></video>
   <p class="cap">One rush-hour game. Left: the teacher the policy imitated. Middle: our PPO policy, which only sees
   pixels. Right: the best hand-written rule, which reads the exact game state.</p>

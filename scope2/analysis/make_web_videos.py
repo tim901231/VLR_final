@@ -120,6 +120,99 @@ def attention(steps=200):
     imageio.mimsave(f"{OUT}/policy_attention.mp4", out, fps=6, quality=7, macro_block_size=8)
 
 
+def play_ckpt(ck, seed=0, env=None):
+    """One game with a pixel checkpoint; returns states, cumulative score, shown orders and both chefs' views."""
+    pol, meta = NNJointPolicy.from_checkpoint(ck, device="cuda")
+    env = env or OvercookedSelfPlayEnv(EnvConfig(**meta["env_config"]))
+    np.random.seed(seed); torch.manual_seed(seed)
+    env.reset(); pol.reset()
+    S, score, shown, views, wrong = [env.state], [0.0], [], [], [0]
+    while True:
+        o = env.observe(); views.append(o.copy())
+        shown.append(env.shown_orders() if hasattr(env, "shown_orders") else env.order_view())
+        _, r, _, done, info = env.step(pol(env))
+        S.append(env.state); score.append(score[-1] + r); wrong.append(env.queue.wasted)
+        if done:
+            shown.append(shown[-1]); return S, np.array(score), shown, views, np.array(wrong)
+
+
+def frames_hud(mdp, S, score, shown, size, sub=SUB):
+    r = Renderer3D(mdp, width=size[0], height=size[1], ss=2, camera="follow", follow_smooth=0.0)
+    hud = lambda i: {"score": int(score[i]), "time_left": len(S) - 1 - i, **({"orders": shown[i]} if shown[i] is not None else {})}
+    out = [r.render(S[0], hud=hud(0))]
+    for i, (a, b) in enumerate(zip(S[:-1], S[1:])):
+        out += r.render_transition(a, b, sub, hud=hud(i + 1))
+    return out
+
+
+def grid_video(panels, path, W=480, H=360, cols=2, foot=None):
+    """panels: [(title, colour, frames)] -> mp4 grid with a title above each panel."""
+    n = min(len(f) for _, _, f in panels); rows = (len(panels) + cols - 1) // cols
+    heads = [head(W, t, c) for t, c, _ in panels]; out = []
+    for k in range(n):
+        canvas = Image.new("RGB", (cols * W + (cols - 1) * 10, rows * (H + 46) + (rows - 1) * 8), "white")
+        for j, (_, _, f) in enumerate(panels):
+            x, y = (j % cols) * (W + 10), (j // cols) * (H + 54)
+            canvas.paste(heads[j], (x, y)); canvas.paste(Image.fromarray(f[k]).resize((W, H)), (x, y + 46))
+        out.append(np.asarray(canvas))
+    imageio.mimsave(path, out, fps=FPS, quality=7, macro_block_size=8)
+
+
+def training():
+    """Same rush-hour game played by the policy at four points of training."""
+    stages = [("Start: imitation only (BC)", f"{R}/bc_cnn8_value/bc.pt"), ("PPO, 0.13M steps", f"{R}/ppo_cnn8_value/ppo_u0020.pt"),
+              ("PPO, 0.26M steps", f"{R}/ppo_cnn8_value/ppo_u0040.pt"), ("PPO, 3M steps", PPO)]
+    panels = []
+    for i, (title, ck) in enumerate(stages):
+        S, sc, shown, _, _ = play_ckpt(ck)
+        env = OvercookedSelfPlayEnv(EnvConfig("soup_rush", orders=True, obs_type="featurized", **RULES))
+        panels.append((title, (37, 125, 224) if i == 3 else (90, 90, 90), frames_hud(env.mdp, S, sc, shown, (480, 360))))
+        print(title, "return", sc[-1], flush=True)
+    grid_video(panels, f"{OUT}/rush_training.mp4")
+
+
+def tickets():
+    """The order policy plays the same game while its screen shows the real tickets, fake tickets, or none."""
+    from ticket_test import TicketEnv
+    ck = f"{R}/ppo_cnn8_orders/ppo_u0157.pt"
+    _, meta = NNJointPolicy.from_checkpoint(ck, device="cuda"); cfg = EnvConfig(**meta["env_config"])
+    panels = []
+    for mode, title in (("real", "Real tickets"), ("fake", "Fake tickets (another random queue)"), ("hidden", "No tickets")):
+        env = TicketEnv(cfg, mode)
+        env.shown_orders = (lambda e=env: e.order_view() if e.mode == "real" else (e.fake.view(e.state.timestep) if e.mode == "fake" else None))
+        S, sc, shown, _, wrong = play_ckpt(ck, env=env)
+        fr = frames_hud(env.mdp, S, sc, shown, (480, 360))
+        # wrong-soup counter under each frame
+        lab = []
+        for k, f in enumerate(fr):
+            i = max(0, (k - 1) // SUB); im = Image.fromarray(f); d = ImageDraw.Draw(im)
+            d.rounded_rectangle((300, 318, 472, 352), 8, fill=(255, 255, 255))
+            d.text((386, 335), f"wrong soups: {int(wrong[min(i, len(wrong) - 1)])}", font=ImageFont.truetype(FB, 15),
+                   fill=(215, 48, 39) if wrong[min(i, len(wrong) - 1)] else (60, 60, 60), anchor="mm")
+            lab.append(np.asarray(im))
+        panels.append((title, (37, 125, 224) if mode == "real" else (90, 90, 90), lab))
+        print(mode, "return", sc[-1], "wrong", wrong[-1], flush=True)
+    grid_video(panels, f"{OUT}/tickets.mp4", cols=3)
+
+
+def two_views(steps=400):
+    """Overview next to the two first-person views that the one shared policy receives (rush hour, final PPO)."""
+    S, sc, shown, views, _ = play_ckpt(PPO)
+    env = OvercookedSelfPlayEnv(EnvConfig("soup_rush", orders=True, obs_type="featurized", **RULES))
+    ov = frames_hud(env.mdp, S, sc, shown, (480, 360), sub=1)
+    W = 360; out = []
+    hs = [head(480, "Kitchen", (40, 40, 40)), head(W, "Chef 1 sees (blue = me)", (37, 125, 224)),
+          head(W, "Chef 2 sees (blue = me)", (37, 125, 224))]
+    for t in range(min(steps, len(views))):
+        c = Image.new("RGB", (480 + 2 * W + 20, 360 + 46), "white")
+        c.paste(hs[0], (0, 0)); c.paste(Image.fromarray(ov[t]), (0, 46))
+        for j in range(2):
+            c.paste(hs[1 + j], (490 + j * (W + 10), 0))
+            c.paste(Image.fromarray(views[t][j]).resize((W, W), Image.BILINEAR), (490 + j * (W + 10), 46))
+        out.append(np.asarray(c))
+    imageio.mimsave(f"{OUT}/two_views.mp4", out, fps=6, quality=7, macro_block_size=8)
+
+
 if __name__ == "__main__":
     for job in sys.argv[1:]:
         globals()[job]()

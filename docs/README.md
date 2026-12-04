@@ -21,6 +21,7 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 | `videos/expert_bc_ppo.mp4` | `make_rl_videos.py` (`compare_expert_bc_ppo.mp4`) |
 | `videos/probe_curve.mp4` | `make_probe_curve.py --gif` |
 | `videos/rush_compare.mp4`, `videos/policy_attention.mp4` | `make_web_videos.py compare attention` |
+| `videos/rush_training.mp4`, `videos/tickets.mp4`, `videos/two_views.mp4` | `make_web_videos.py training tickets two_views` |
 
 All videos are re-encoded for the web, keeping files small (the whole page is under 20 MB):
 ```
