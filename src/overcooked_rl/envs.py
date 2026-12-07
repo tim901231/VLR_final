@@ -5,6 +5,16 @@
 shared policy can control both chefs (parameter-shared self-play).
 
 `SubprocVecEnv` runs many of them in worker processes with auto-reset.
+
+Extras:
+- OmniReset (`EnvConfig.omni_prob`): with that probability an episode starts from a random
+  mid-game state (chefs anywhere they can reach, random held items, idle ingredients in pots),
+  see omni.py. Episode summaries carry `omni` so normal-start returns can be logged apart.
+- Several kitchens at once: `layout="cramped_room,coordination_ring"` gives each env in
+  `SubprocVecEnv` one of them (env i plays layout i mod L). Every kitchen must give the same
+  observation size (featurized obs with 2 pots does).
+- With `orders` and featurized obs, `ORDER_FEATURES` numbers describing the open orders are
+  appended to each chef's vector (the pixel obs shows them as tickets, the lossless obs as planes).
 """
 
 from __future__ import annotations
@@ -12,7 +22,7 @@ from __future__ import annotations
 import copy
 import multiprocessing as mp
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 
@@ -62,6 +72,8 @@ class EnvConfig:
     order_values: str = ""
     order_expire_penalty: float = 10.0
     order_tip_step: int = 4  # streak tip for serving the oldest order: tip_step, 2*tip_step, ... (cap 3*tip_step)
+    # OmniReset: probability that a reset starts from a random mid-game state (see omni.py)
+    omni_prob: float = 0.0
 
     def to_dict(self):
         return asdict(self)
@@ -88,7 +100,16 @@ def wrong_deliveries(mdp, prev_state, joint_action) -> np.ndarray:
     return out
 
 
+def layout_list(cfg: EnvConfig) -> list[str]:
+    return [x.strip() for x in cfg.layout.split(",") if x.strip()]
+
+
+def for_layout(cfg: EnvConfig, layout: str) -> EnvConfig:
+    return replace(cfg, layout=layout)
+
+
 def make_mdp(cfg: EnvConfig) -> OvercookedGridworld:
+    assert "," not in cfg.layout, "pick one layout first (for_layout)"
     return OvercookedGridworld.from_layout_name(cfg.layout, old_dynamics=cfg.old_dynamics)
 
 
@@ -98,9 +119,33 @@ def make_base_env(cfg: EnvConfig) -> OvercookedEnv:
     return env
 
 
+_MEMO_MAX = 500_000
+
+
+def memoize_planner(base_env: OvercookedEnv) -> None:
+    """Cache `min_cost_to_feature` (a pure function of start pose and target tiles). The featurized
+    observation calls it ~16 times per step and it is over half of the env's step time."""
+    mp = base_env.mlam.motion_planner
+    if getattr(mp, "_memo", None) is not None:
+        return
+    orig, cache = mp.min_cost_to_feature, {}
+
+    def min_cost_to_feature(start_pos_and_or, feature_pos_list, with_argmin=False, debug=False):
+        key = (start_pos_and_or, tuple(feature_pos_list), with_argmin)
+        r = cache.get(key)
+        if r is None:
+            if len(cache) >= _MEMO_MAX:
+                cache.clear()
+            r = cache[key] = orig(start_pos_and_or, feature_pos_list, with_argmin)
+        return r
+
+    mp.min_cost_to_feature, mp._memo = min_cost_to_feature, cache
+
+
 def featurize(base_env: OvercookedEnv, state, obs_type: str) -> np.ndarray:
     """(2, *obs_shape) float32, row i is player i's egocentric observation."""
     if obs_type == "featurized":
+        memoize_planner(base_env)
         obs = base_env.featurize_state_mdp(state)  # 2 x (96,) for 2 pots
     elif obs_type == "lossless":
         obs = base_env.lossless_state_encoding_mdp(state)  # 2 x (W, H, 26)
@@ -120,6 +165,17 @@ def order_planes(orders, w, h):
         out[..., 3 * k + (0 if ing == "onion" else 1)] = 1.0
         out[..., 3 * k + 2] = o["left"]
     return out
+
+
+ORDER_FEATURES = 4 * ORDER_SLOTS  # featurized obs with timed orders: per open order present, onion, tomato, time left
+
+
+def order_features(orders) -> np.ndarray:
+    f = np.zeros(ORDER_FEATURES, np.float32)
+    for k, o in enumerate((orders or [])[:ORDER_SLOTS]):
+        ing = o["recipe"][0]
+        f[4 * k:4 * k + 4] = (1.0, float(ing == "onion"), float(ing != "onion"), o["left"])
+    return f
 
 
 _GL_CTX = None  # one EGL context per process, shared by all renderers in it
@@ -172,9 +228,10 @@ def render_ego_pixels(renderer, state, hud=None) -> np.ndarray:
 
 
 def precompute_planners(cfg: EnvConfig) -> None:
-    """Compute (or load) the motion planner pickle once, before workers race to write it."""
-    env = make_base_env(cfg)
-    _ = env.mlam
+    """Compute (or load) the motion planner pickles once, before workers race to write them."""
+    for layout in layout_list(cfg):
+        env = make_base_env(for_layout(cfg, layout))
+        _ = env.mlam
 
 
 class OvercookedSelfPlayEnv:
@@ -194,6 +251,12 @@ class OvercookedSelfPlayEnv:
         self.renderer = make_renderer(self.mdp, cfg.pixel_size, cfg.camera) if cfg.obs_type == "pixels" else None
         self.wrong_penalty = 0.0 if cfg.orders else wrong_penalty(cfg)  # with orders the queue charges wrong soups
         self.queue = make_queue(self.mdp, cfg) if cfg.orders else None
+        self.omni = None
+        if cfg.omni_prob > 0:
+            from overcooked_rl.omni import OmniResetSampler
+
+            self.omni = OmniResetSampler(self.mdp, np.random.default_rng(np.random.randint(1 << 30)))
+        self.ep_omni = False
         obs = self.observe()
         self.obs_shape, self.obs_dtype = obs.shape[1:], obs.dtype
 
@@ -217,10 +280,19 @@ class OvercookedSelfPlayEnv:
                 orders = self.order_view(state)
             pl = order_planes(orders, *obs.shape[1:3])
             obs = np.concatenate([obs, np.stack([pl, pl])], -1)
+        elif self.cfg.obs_type == "featurized" and self.queue is not None:
+            if orders is None and state is self.state:
+                orders = self.order_view(state)
+            f = order_features(orders)
+            obs = np.concatenate([obs, np.stack([f, f])], -1)
         return obs
 
     def reset(self) -> np.ndarray:
-        self.base_env.reset()
+        # the kitchen is fixed: regenerating it would also reload the planner pickle (~30 ms) every episode
+        self.base_env.reset(regen_mdp=False)
+        self.ep_omni = self.omni is not None and np.random.rand() < self.cfg.omni_prob
+        if self.ep_omni:
+            self.base_env.state = self.omni.sample()
         self.ep_idle = np.zeros(2, np.float32)
         self.ep_wrong = 0
         if self.queue is not None:
@@ -255,6 +327,8 @@ class OvercookedSelfPlayEnv:
         if done:
             ep = info["episode"]
             out["episode"] = {
+                "layout": self.cfg.layout,
+                "omni": bool(self.ep_omni),
                 "sparse_return": float(ep["ep_sparse_r"]) - self.wrong_penalty * self.ep_wrong,
                 "wrong_deliveries": int(self.ep_wrong),
                 **({"sparse_return": self.ep_ret, "served": self.queue.served, "in_order": self.queue.in_order,
@@ -271,6 +345,7 @@ class OvercookedSelfPlayEnv:
 
 
 def make_env(cfg: EnvConfig):
+    assert "," not in cfg.layout, "pick one layout first (for_layout)"
     if cfg.level in ("subtask", "tile"):
         from overcooked_rl.subtasks import SubtaskSelfPlayEnv
 
@@ -283,7 +358,7 @@ def num_actions(cfg: EnvConfig) -> int:
     if cfg.level in ("subtask", "tile"):
         from overcooked_rl.subtasks import make_executor
 
-        return make_executor(make_mdp(cfg), cfg).n
+        return make_executor(make_mdp(for_layout(cfg, layout_list(cfg)[0])), cfg).n
     return NUM_ACTIONS
 
 
@@ -292,11 +367,12 @@ def num_actions(cfg: EnvConfig) -> int:
 # --------------------------------------------------------------------------------------
 
 
-def _worker(remote, parent_remote, cfg_dict, n_envs, seed):
+def _worker(remote, parent_remote, cfg_dict, n_envs, seed, first_index):
     parent_remote.close()
     np.random.seed(seed)
     cfg = EnvConfig(**cfg_dict)
-    envs = [make_env(cfg) for _ in range(n_envs)]
+    layouts = layout_list(cfg)
+    envs = [make_env(for_layout(cfg, layouts[(first_index + j) % len(layouts)])) for j in range(n_envs)]
     try:
         while True:
             cmd, data = remote.recv()
@@ -350,12 +426,17 @@ class SubprocVecEnv:
         self.remotes, work_remotes = zip(*[ctx.Pipe() for _ in range(num_workers)])
         self.procs = []
         for i, (wr, r) in enumerate(zip(work_remotes, self.remotes)):
-            p = ctx.Process(target=_worker, args=(wr, r, cfg.to_dict(), self.per_worker, seed + 1000 * i),
+            p = ctx.Process(target=_worker, args=(wr, r, cfg.to_dict(), self.per_worker, seed + 1000 * i,
+                                                  i * self.per_worker),
                             daemon=True)
             p.start()
             wr.close()
             self.procs.append(p)
-        probe = make_env(cfg)
+        self.layouts = layout_list(cfg)
+        probes = [make_env(for_layout(cfg, L)) for L in self.layouts]
+        shapes = {L: p.obs_shape for L, p in zip(self.layouts, probes)}
+        assert len(set(shapes.values())) == 1, f"kitchens give different observation sizes: {shapes}"
+        probe = probes[0]
         self.obs_shape, self.obs_dtype = probe.obs_shape, probe.obs_dtype
         self.mdp = probe.mdp
         self.n_actions = num_actions(cfg)

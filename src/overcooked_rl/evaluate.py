@@ -105,7 +105,9 @@ def evaluate(policy, env_cfg: EnvConfig, episodes=10, video_path=None, video_epi
         if ep < video_episodes:
             kept.append((ro["states"], ro["rewards"]))
         if verbose:
-            print(f"  ep {ep}: sparse_return {s['sparse_return']:.0f} soups {s['soups_delivered']}")
+            extra = (f" served {s['served']} wrong {s['wrong_deliveries']} expired {s['expired']}"
+                     if "served" in s else "")
+            print(f"  ep {ep}: sparse_return {s['sparse_return']:.0f} soups {s['soups_delivered']}{extra}")
     rets = np.array([s["sparse_return"] for s in stats])
     summary = {"mean_sparse_return": float(rets.mean()), "std": float(rets.std()),
                "mean_soups": float(np.mean([s["soups_delivered"] for s in stats])), "episodes": episodes}
@@ -119,10 +121,18 @@ def evaluate(policy, env_cfg: EnvConfig, episodes=10, video_path=None, video_epi
     return summary
 
 
+def _known_fields(cfg: dict) -> dict:
+    """Drop env_config keys this EnvConfig no longer has (older checkpoints)."""
+    import dataclasses
+
+    names = {f.name for f in dataclasses.fields(EnvConfig)}
+    return {k: v for k, v in cfg.items() if k in names and not (k == "orders" and isinstance(v, str))}
+
+
 def policy_from_checkpoint(path, deterministic=False, device="cpu", env_overrides=None):
     """Joint policy for a PPO/BC checkpoint (primitive or sub-task level) and its env config."""
     model, ckpt = ActorCritic.from_checkpoint(path, map_location=device)
-    env_cfg = EnvConfig(**{**ckpt["env_config"], **(env_overrides or {})})
+    env_cfg = EnvConfig(**{**_known_fields(ckpt["env_config"]), **(env_overrides or {})})
     if env_cfg.level in ("subtask", "tile"):
         from overcooked_rl.subtasks import SubtaskJointPolicy
 
@@ -131,8 +141,18 @@ def policy_from_checkpoint(path, deterministic=False, device="cpu", env_override
 
 
 def evaluate_checkpoint(path, episodes=10, video_path=None, deterministic=False, env_overrides=None):
-    policy, env_cfg = policy_from_checkpoint(path, deterministic, env_overrides=env_overrides)
-    return evaluate(policy, env_cfg, episodes, video_path)
+    """Always from the standard start (OmniReset off). A checkpoint trained on several kitchens
+    (layout "a,b") is scored on each; the video then goes to <video>_<layout>.mp4."""
+    overrides = {"omni_prob": 0.0, **(env_overrides or {})}
+    policy, env_cfg = policy_from_checkpoint(path, deterministic, env_overrides=overrides)
+    layouts = [x for x in env_cfg.layout.split(",") if x]
+    if len(layouts) == 1:
+        return evaluate(policy, env_cfg, episodes, video_path)
+    out = {}
+    for L in layouts:
+        vid = None if not video_path else video_path.replace(".mp4", f"_{L}.mp4")
+        out[L] = evaluate(policy, EnvConfig(**{**env_cfg.to_dict(), "layout": L}), episodes, vid)
+    return out
 
 
 def main():
