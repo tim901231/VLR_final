@@ -100,7 +100,9 @@ def evaluate(policy, env_cfg: EnvConfig, episodes=10, video_path=None, video_epi
         if ep < video_episodes:
             kept.append((ro["states"], ro["rewards"]))
         if verbose:
-            print(f"  ep {ep}: sparse_return {s['sparse_return']:.0f} soups {s['soups_delivered']}")
+            extra = (f" score {s['score']:.0f} served {s['orders_served']} wasted {s['orders_wasted']} "
+                     f"expired {s['orders_expired']}") if "score" in s else ""
+            print(f"  ep {ep}: sparse_return {s['sparse_return']:.0f} soups {s['soups_delivered']}{extra}")
     rets = np.array([s["sparse_return"] for s in stats])
     summary = {"mean_sparse_return": float(rets.mean()), "std": float(rets.std()),
                "mean_soups": float(np.mean([s["soups_delivered"] for s in stats])), "episodes": episodes}
@@ -126,8 +128,18 @@ def policy_from_checkpoint(path, deterministic=False, device="cpu", env_override
 
 
 def evaluate_checkpoint(path, episodes=10, video_path=None, deterministic=False, env_overrides=None):
-    policy, env_cfg = policy_from_checkpoint(path, deterministic, env_overrides=env_overrides)
-    return evaluate(policy, env_cfg, episodes, video_path)
+    """Always from the standard start (OmniReset off). A checkpoint trained on several kitchens
+    (layout "a,b") is scored on each; the video then goes to <video>_<layout>.mp4."""
+    overrides = {"omni_prob": 0.0, **(env_overrides or {})}
+    policy, env_cfg = policy_from_checkpoint(path, deterministic, env_overrides=overrides)
+    layouts = [x for x in env_cfg.layout.split(",") if x]
+    if len(layouts) == 1:
+        return evaluate(policy, env_cfg, episodes, video_path)
+    out = {}
+    for L in layouts:
+        vid = None if not video_path else video_path.replace(".mp4", f"_{L}.mp4")
+        out[L] = evaluate(policy, EnvConfig(**{**env_cfg.to_dict(), "layout": L}), episodes, vid)
+    return out
 
 
 def main():

@@ -12,6 +12,12 @@ its own. `--level subtask` (or `tile`: "walk to tile k and interact") trains a m
 the policy loss, and returns are discounted by gamma**duration. Step counts and
 `--total-timesteps` are always in primitive environment steps.
 
+`--orders on|off|auto` uses the timed order queue (auto: on for soup_rush) and
+`--wrong-dish-penalty` charges a soup served that is on no open order. `--omni-prob p` starts a
+fraction p of episodes from random mid-game states (OmniReset, see omni.py); logged returns and
+best.pt use only episodes from the standard start. `--layout a,b,c` trains one policy on several
+kitchens at once (env i plays layout i mod 3); scores are also logged per kitchen.
+
 Example:
     uv run python -m overcooked_rl.ppo --layout cramped_room --reward sparse --total-timesteps 20000000
     uv run python -m overcooked_rl.ppo --layout coordination_ring --level subtask --critic central \
@@ -27,12 +33,18 @@ import time
 from collections import deque
 from dataclasses import asdict, dataclass
 
-import numpy as np
-import torch
-import torch.nn as nn
+# One BLAS/OpenMP thread per process, set before numpy/torch load (env workers inherit it). Every
+# process otherwise starts ~33 idle-spinning threads, and many runs fighting over the cores slow
+# each other down. The learner's own torch threads are set with --torch-threads.
+for _v in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
 
-from overcooked_rl.envs import EnvConfig, SubprocVecEnv
-from overcooked_rl.models import PIXEL_ARCHS, ActorCritic
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+import torch.nn as nn  # noqa: E402
+
+from overcooked_rl.envs import EnvConfig, SubprocVecEnv  # noqa: E402
+from overcooked_rl.models import PIXEL_ARCHS, ActorCritic  # noqa: E402
 
 
 @dataclass
@@ -47,6 +59,9 @@ class PPOArgs:
     subtask_wait: int = 3
     planner: str = "central"  # macro levels: central (joint prioritised planning) | decentral (own path only)
     subtask_mask: bool = True  # macro levels: mask impossible options
+    orders: str = "auto"  # timed order queue: auto (on for soup_rush) | on | off
+    wrong_dish_penalty: float = 10.0  # orders: per served soup that is on no open order
+    omni_prob: float = 0.0  # OmniReset: fraction of episodes starting from a random mid-game state
     # reward
     reward: str = "sparse"  # sparse | shaped
     shaping_coef: float = 1.0
@@ -74,6 +89,7 @@ class PPOArgs:
     gamma: float = 0.99
     gae_lambda: float = 0.95
     num_minibatches: int = 8
+    grad_accum: int = 1  # split each minibatch's forward/backward into this many chunks (same update, less GPU memory)
     update_epochs: int = 4
     clip_coef: float = 0.2
     ent_coef: float = 0.01
@@ -85,8 +101,10 @@ class PPOArgs:
     run_name: str = ""
     out_dir: str = "runs"
     save_every: int = 20  # updates
+    ckpt_every_steps: int = 0  # also keep ckpts/step_<N>.pt every N env steps (+ step 0) for learning-stage analysis; 0 = off
     video: bool = True  # render a 3D eval video at the end
     device: str = "cuda"
+    torch_threads: int = 2  # CPU threads for the learner process (the network runs on the GPU)
 
 
 def parse_args() -> PPOArgs:
@@ -108,7 +126,9 @@ def train(args: PPOArgs):
         tag = (f"_{args.level}" if args.level != "primitive" else "") + ("_mappo" if args.critic == "central" else "")
         tag += ("_decentral" if args.planner == "decentral" else "") + ("" if args.subtask_mask else "_nomask")
         tag += f"_idle{args.idle_penalty:g}" if args.idle_penalty else ""
-        args.run_name = f"{args.layout}_{args.reward}_{args.obs_type}{tag}_s{args.seed}_{time.strftime('%m%d-%H%M%S')}"
+        tag += f"_omni{args.omni_prob:g}" if args.omni_prob else ""
+        lay = args.layout if "," not in args.layout else f"multi{len(args.layout.split(','))}"
+        args.run_name = f"{lay}_{args.reward}_{args.obs_type}{tag}_s{args.seed}_{time.strftime('%m%d-%H%M%S')}"
     run_dir = os.path.join(args.out_dir, args.run_name)
     os.makedirs(run_dir, exist_ok=True)
     with open(os.path.join(run_dir, "args.json"), "w") as f:
@@ -119,6 +139,7 @@ def train(args: PPOArgs):
     writer = SummaryWriter(run_dir)
     metrics_f = open(os.path.join(run_dir, "metrics.jsonl"), "a")
 
+    torch.set_num_threads(args.torch_threads)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = torch.device(args.device if torch.cuda.is_available() else "cpu")
@@ -126,7 +147,8 @@ def train(args: PPOArgs):
 
     env_cfg = EnvConfig(args.layout, args.horizon, args.old_dynamics, args.obs_type, args.pixel_size,
                         level=args.level, gamma=args.gamma, subtask_wait=args.subtask_wait,
-                        planner=args.planner, subtask_mask=args.subtask_mask)
+                        planner=args.planner, subtask_mask=args.subtask_mask, orders=args.orders,
+                        wrong_dish_penalty=args.wrong_dish_penalty, omni_prob=args.omni_prob)
     envs = SubprocVecEnv(env_cfg, args.num_envs, args.num_workers, seed=args.seed)
     obs_shape, N, T = envs.obs_shape, args.num_envs, args.num_steps
     obs_dtype = torch.uint8 if envs.obs_dtype == np.uint8 else torch.float32  # pixels stay uint8
@@ -181,7 +203,8 @@ def train(args: PPOArgs):
     print(f"run dir: {run_dir}\nobs {obs_shape} arch {args.arch} level {args.level} critic {args.critic} | "
           f"{N} envs x {T} steps x 2 agents = {batch_size} samples/update | ~{num_updates} updates")
 
-    ep_stats = deque(maxlen=4 * N)
+    ep_stats = deque(maxlen=4 * N)  # episodes from the standard start (what we evaluate on)
+    omni_stats = deque(maxlen=4 * N)  # episodes from OmniReset starts
     best_return = -np.inf
     global_step, start = 0, time.time()
     next_obs = torch.as_tensor(envs.reset(), device=device).reshape(A, *obs_shape)
@@ -192,6 +215,11 @@ def train(args: PPOArgs):
         next_dec = torch.as_tensor(d0.reshape(A), dtype=torch.float32, device=device)
         next_mask = torch.as_tensor(m0.reshape(A, n_actions), device=device)
     durations = deque(maxlen=50)
+    next_ckpt = 0
+    if args.ckpt_every_steps:
+        os.makedirs(os.path.join(run_dir, "ckpts"), exist_ok=True)
+        save(os.path.join("ckpts", "step_000000000.pt"), 0, 0)  # untrained policy
+        next_ckpt = args.ckpt_every_steps
 
     update = 0
     stop_at = min(args.total_timesteps, args.max_steps or args.total_timesteps)
@@ -234,7 +262,7 @@ def train(args: PPOArgs):
                 rew[trunc_idx] += gam[trunc_idx, None] * tv
             for i, info in enumerate(infos):
                 if "episode" in info:
-                    ep_stats.append(info["episode"])
+                    (omni_stats if info["episode"].get("omni") else ep_stats).append(info["episode"])
 
             rew_buf[t] = torch.as_tensor(rew.reshape(A), device=device)
             done_buf[t] = torch.as_tensor(np.repeat(dones, 2).astype(np.float32), device=device)
@@ -276,30 +304,41 @@ def train(args: PPOArgs):
             perm = torch.randperm(batch_size, device=device)
             for s in range(0, batch_size, minibatch_size):
                 mb = perm[s:s + minibatch_size]
-                _, newlogp, entropy, newv = model.act(b_obs[mb], b_act[mb], mask=None if b_mask is None else b_mask[mb],
-                                                      critic_obs=b_cobs[mb])
                 # policy terms only where the chef actually chose (always, at primitive level)
-                d = b_dec[mb]
-                nd = d.sum().clamp(min=1.0)
-                logratio = newlogp - b_logp[mb]
-                ratio = logratio.exp()
-                with torch.no_grad():
-                    approx_kl = (((ratio - 1) - logratio) * d).sum() / nd
-                    clipfracs.append(((((ratio - 1.0).abs() > args.clip_coef).float() * d).sum() / nd).item())
-                mb_adv = b_adv[mb]
-                mu = (mb_adv * d).sum() / nd
-                sd = (((mb_adv - mu) ** 2 * d).sum() / (nd - 1).clamp(min=1.0)).sqrt()
-                mb_adv = (mb_adv - mu) / (sd + 1e-8)
-                pg_loss = (torch.max(-mb_adv * ratio,
-                                     -mb_adv * ratio.clamp(1 - args.clip_coef, 1 + args.clip_coef)) * d).sum() / nd
-                v_loss = 0.5 * (newv - b_ret[mb]).pow(2).mean()
-                ent = (entropy * d).sum() / nd
-                if warmup:  # keep the (e.g. BC) policy fixed while the critic catches up
-                    loss = args.vf_coef * v_loss
-                else:
-                    loss = pg_loss - args.ent_coef * ent + args.vf_coef * v_loss
+                d_mb = b_dec[mb]
+                nd = d_mb.sum().clamp(min=1.0)
+                adv_mb = b_adv[mb]
+                mu = (adv_mb * d_mb).sum() / nd
+                sd = (((adv_mb - mu) ** 2 * d_mb).sum() / (nd - 1).clamp(min=1.0)).sqrt()
+                adv_mb = (adv_mb - mu) / (sd + 1e-8)
+                # --grad-accum k: same update, the minibatch's forward/backward done in k chunks
+                # (losses are sums over the chunk / minibatch-level normalisers, so gradients add up exactly)
                 optimizer.zero_grad()
-                loss.backward()
+                kl_sum = clip_sum = pg_sum = v_sum = ent_sum = 0.0
+                for c in torch.arange(len(mb), device=device).chunk(args.grad_accum):
+                    idx = mb[c]
+                    _, newlogp, entropy, newv = model.act(b_obs[idx], b_act[idx],
+                                                          mask=None if b_mask is None else b_mask[idx],
+                                                          critic_obs=b_cobs[idx])
+                    d, mb_adv = d_mb[c], adv_mb[c]
+                    logratio = newlogp - b_logp[idx]
+                    ratio = logratio.exp()
+                    with torch.no_grad():
+                        kl_sum += (((ratio - 1) - logratio) * d).sum()
+                        clip_sum += (((ratio - 1.0).abs() > args.clip_coef).float() * d).sum()
+                    pg_c = (torch.max(-mb_adv * ratio,
+                                      -mb_adv * ratio.clamp(1 - args.clip_coef, 1 + args.clip_coef)) * d).sum() / nd
+                    v_c = 0.5 * (newv - b_ret[idx]).pow(2).sum() / len(mb)
+                    ent_c = (entropy * d).sum() / nd
+                    if warmup:  # keep the (e.g. BC) policy fixed while the critic catches up
+                        loss = args.vf_coef * v_c
+                    else:
+                        loss = pg_c - args.ent_coef * ent_c + args.vf_coef * v_c
+                    loss.backward()
+                    pg_sum, v_sum, ent_sum = pg_sum + pg_c.detach(), v_sum + v_c.detach(), ent_sum + ent_c.detach()
+                pg_loss, v_loss, ent = pg_sum, v_sum, ent_sum
+                approx_kl = kl_sum / nd
+                clipfracs.append((clip_sum / nd).item())
                 nn.utils.clip_grad_norm_(model.parameters(), args.max_grad_norm)
                 optimizer.step()
             if args.target_kl and approx_kl > args.target_kl:
@@ -327,6 +366,16 @@ def train(args: PPOArgs):
             m["ep_idle_frac"] = float(np.mean([e["idle_frac"] for e in ep_stats]))
             if subtask:
                 m["ep_decisions"] = float(np.mean([e["decisions"] for e in ep_stats]))
+            for k in ("score", "orders_served", "orders_expired", "orders_wasted"):
+                if k in ep_stats[0]:
+                    m[f"ep_{k}"] = float(np.mean([e[k] for e in ep_stats if k in e]))
+            if len(envs.layouts) > 1:
+                for L in envs.layouts:
+                    r = [e["sparse_return"] for e in ep_stats if e["layout"] == L]
+                    if r:
+                        m[f"ep_sparse_return/{L}"] = float(np.mean(r))
+        if omni_stats:
+            m["ep_omni_sparse_return"] = float(np.mean([e["sparse_return"] for e in omni_stats]))
         for k, v in m.items():
             if k != "update":
                 writer.add_scalar(("charts/" if k.startswith("ep_") else "train/") + k, v, global_step)
@@ -335,15 +384,24 @@ def train(args: PPOArgs):
         if update % 5 == 0 or update == 1:
             print(f"upd {update}/~{num_updates} step {global_step:,} sps {sps} | "
                   f"sparse_ret {m.get('ep_sparse_return', float('nan')):.1f} soups {m.get('ep_soups', 0):.2f} "
-                  f"| idle {m.get('ep_idle_frac', float('nan')):.2f} "
+                  + (f"wasted {m['ep_orders_wasted']:.2f} expired {m['ep_orders_expired']:.2f} "
+                     if "ep_orders_wasted" in m else "")
+                  + (" ".join(f"{L[:6]} {m[f'ep_sparse_return/{L}']:.0f}" for L in envs.layouts
+                              if f"ep_sparse_return/{L}" in m) + " " if len(envs.layouts) > 1 else "")
+                  + f"| idle {m.get('ep_idle_frac', float('nan')):.2f} "
                   f"| ent {m['entropy']:.3f} kl {m['approx_kl']:.4f} ev {explained_var:.2f} shaping {shaping:.2f}",
                   flush=True)
 
-        if ep_stats and m["ep_sparse_return"] > best_return and update > 5:
+        if ep_stats and len(ep_stats) >= min(N, 16) and m["ep_sparse_return"] > best_return and update > 5:
             best_return = m["ep_sparse_return"]
             save("best.pt", update, global_step, {"train_sparse_return": best_return})
         if update % args.save_every == 0 or global_step >= stop_at:
             save("latest.pt", update, global_step)
+        if args.ckpt_every_steps and (global_step >= next_ckpt or global_step >= stop_at):
+            save(os.path.join("ckpts", f"step_{global_step:09d}.pt"), update, global_step,
+                 {"train_sparse_return": m.get("ep_sparse_return")})
+            while next_ckpt <= global_step:
+                next_ckpt += args.ckpt_every_steps
 
     envs.close()
     writer.close()
@@ -353,7 +411,10 @@ def train(args: PPOArgs):
         try:
             from overcooked_rl.evaluate import evaluate_checkpoint
 
-            evaluate_checkpoint(os.path.join(run_dir, "latest.pt"), episodes=10, video_path=os.path.join(run_dir, "eval.mp4"))
+            for L in envs.layouts:  # standard start, one video per kitchen
+                vid = "eval.mp4" if len(envs.layouts) == 1 else f"eval_{L}.mp4"
+                evaluate_checkpoint(os.path.join(run_dir, "latest.pt"), episodes=10, video_path=os.path.join(run_dir, vid),
+                                    env_overrides={"layout": L, "omni_prob": 0.0})
         except Exception as e:  # rendering is best-effort (needs EGL)
             print(f"[warn] eval/video failed: {e}")
     return run_dir
