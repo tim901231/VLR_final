@@ -27,17 +27,14 @@ add the prompt / episode setup in \cref{sec:policy}.}}
 \label{fig:motivation}
 \end{figure}
 
-To study this, we turn the 2D Overcooked-AI environment into a vision problem (\cref{sec:env}). A 3D renderer draws the kitchen in
-perspective (\cref{fig:teaser}), a camera follows the chefs as in the real game, and customer orders appear as
-tickets on the screen. We then use linear probes~\cite{alain2016probes} to measure what different encoders, and the
-encoders inside trained policies, know about the game. Our main findings are:
+To study this, we turn Overcooked-AI into a vision problem with a 3D renderer, a moving camera and order tickets (\cref{fig:teaser,sec:env}).
+We then use linear probes~\cite{alain2016probes} to measure what encoders and trained policies know about the game.
+Our main findings are:
 \begin{itemize}
-  \item A CNN can read the game state almost perfectly, but only if trained with a moving camera. Otherwise every
-        encoder memorises where each tile appears on the screen (\cref{sec:state}).
+  \item A CNN can read the game state almost perfectly, but only if trained with a moving camera (\cref{sec:state}).
   \item A pixel policy trained with behaviour cloning (BC) and PPO~\cite{schulman2017ppo} plays as well as a
-        policy given the true state, but its encoder keeps only the parts of the state it acts on, including the
-        next order (\cref{sec:policy,sec:orders}).
+        policy given the true state, but its encoder keeps only what it acts on (\cref{sec:policy,sec:orders}).
   \item When the scripted expert is far from optimal, PPO beats it by finding a better routine on its own, and
         changes the encoder only by trading one detail for another (\cref{sec:rush,sec:qual}).
 \end{itemize}
-\TODO{One sentence on the web demo (play with the agent in a browser) and who did which part.}
+\TODO{Who did which part.}

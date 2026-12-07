@@ -40,8 +40,8 @@ put most chefs on the wrong tile. Each tile query has learned \emph{where} its t
 almost perfect. The difference shows on the fixed view, which they never saw: the CNN keeps most of its score, while
 DINOv3 and raw pixels fall much further. The CNN has learned to find tiles from counters, floor and walls. Unseen
 kitchens remain hard, because ten training kitchens are not enough variety. With known tile positions and 400
-generated kitchens for training, the same CNN reaches 0.97 on unseen kitchens. We call this CNN the \emph{state CNN}
-and use it as a reference below.
+generated kitchens for training, the same CNN reaches 0.97 on unseen kitchens. We call it the \emph{state CNN}
+and use it as a reference.
 
 \noindent\textbf{Answer to question 1.} Yes, a vision encoder \emph{can} learn the game state, if training includes
 camera motion and enough kitchens. So we train our policies with the follow camera and this CNN design. The next

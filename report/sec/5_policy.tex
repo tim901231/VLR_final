@@ -43,9 +43,8 @@ scores as well as a policy given the true game state, and both match the expert.
 play this kitchen well. The difference shows up earlier, during imitation: with the same 100 expert games, BC from the
 true state scores more than three times higher than BC from pixels. Learning to see costs data. Starting the CNN from
 the state reader recovers most of this gap. With frozen DINOv3, middle-layer (block 3) features, which read the state
-best in our probes, beat a CNN trained from scratch, while last-layer features do not and a single CLS vector fails.
-So BC works best when the encoder already makes the useful parts of the state easy to read, and it needs a spatial
-map rather than one summary of the image.
+best in our probes, beat a CNN trained from scratch, while a single CLS vector fails.
+So BC works best from a spatial map that already makes the state easy to read.
 
 \subsection{The policy learns a compact state}
 
@@ -80,8 +79,8 @@ cannot read, so we read ``dropped'' as ``not linearly readable''.
 
 \noindent\textbf{Even a full state reader gets compressed.} We also start the policy from the state CNN, which reads
 everything. BC first pushes the probe \emph{down} before it partly recovers, and PPO again leaves it unchanged.
-Counter items, which the policy cares about least, drop the most. Starting from the full state helps BC a lot, but
-both runs end at the same PPO score.
+Counter items, which the policy cares about least, drop the most. Starting from the full state helps BC, but
+both runs end at the same score.
 
 \noindent\textbf{Answer to question 2.} The policy does not need, and does not keep, the full state. Imitation
 shapes the encoder into a compact representation focused on what the actions depend on, and RL then works with that

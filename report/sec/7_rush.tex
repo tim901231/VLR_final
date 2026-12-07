@@ -50,8 +50,7 @@ true state: BC + PPO, 3M steps & 735 & 17.0 & 8.1 \\
 
 \noindent\textbf{The teacher is far from the best rule.} \Cref{tab:rush} compares the teacher with three other
 scripted strategies. Following the tickets strictly is now a bad idea: a simple rule that just keeps both pots busy
-scores far more than the teacher, while choosing orders by price helps only a little. The best behaviour depends on the rules in a way that is
-hard to write down by hand, which is where learning from reward should help.
+scores far more than the teacher, while choosing orders by price helps only a little. The best behaviour is hard to write down by hand, so learning from reward should help.
 
 \begin{figure}[t]
 \centering
@@ -65,8 +64,7 @@ on the policy CNN. The overall state stays flat while PPO trades counter items f
 passes it (\cref{fig:rush}). After 3M steps it scores 39\% more than the teacher it learned from and about the same as
 the best scripted strategy (the gap is well inside the game-to-game spread). It gets there by serving more orders and
 letting fewer expire. Interestingly, it does not learn to chase the expensive tomato soup: it serves tomato and onion
-orders in about the same mix as the teacher. Its gain comes from a better kitchen routine, which we look at in
-\cref{sec:qual}, not from choosing orders by price.
+orders in about the same mix as the teacher. Its gain comes from a better kitchen routine (\cref{sec:qual}).
 
 \noindent\textbf{Is the best rule beatable at all?} BC on the best rule gives a stronger start, but after PPO it ends
 where the teacher's run does (\cref{tab:rush}): RL decides the end point, the demos only the speed. PPO on the true

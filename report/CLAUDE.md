@@ -63,7 +63,6 @@ for p in 1 2 3 4 5 6 7; do pdftotext -f $p -l $p main.pdf - | grep -q "^Referenc
 | Where | What | Owner |
 |---|---|---|
 | Fig. 2 `fig/motivation_teammates.png` + Sec. 1 | VLM baseline: check numbers, explain the `*` on IPPO 273, give the model / prompt / number of episodes | VLM team |
-| Sec. 3 | Renderer implementation details, web demo (`web_play/`) | renderer / demo team |
 | Sec. 5 | Nature-CNN pixel PPO on cramped_room (`fig/nature_cnn_probe_teammates.png`): settings, and the probe rising 0.72 → 0.79 then flat. It supports "RL adds little state" with PPO only | policy team |
 | Sec. 8 | limitations / future work for the VLM and demo parts | team |
 
