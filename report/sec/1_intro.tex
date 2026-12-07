@@ -1,0 +1,43 @@
+\section{Introduction}
+\label{sec:intro}
+
+In Overcooked, two chefs share a kitchen. They pick up ingredients, cook soups and serve them as fast as they can.
+Overcooked-AI~\cite{carroll2019utility} made this game a standard test for cooperative agents, and many agents now play
+it well. However, almost all of them are given the game state directly: where each chef stands, what is in each pot,
+and how long each soup still needs to cook. A human player never gets this list. They have to read it from the
+screen.
+
+When an agent only gets the screen, the picture changes. In our tests a recent vision-language model, given only the
+game image and the rules as text, delivers zero soups, no better than random actions (\cref{fig:motivation}). This
+gap makes us ask a simple question: \emph{what does a vision agent need to learn in order to cook?} We split it
+into two parts.
+\begin{enumerate}
+  \item \textbf{Can a vision encoder learn the game state from frames?} If it can, a policy could use the same state
+        as state-based agents.
+  \item \textbf{Is the full game state what a policy needs?} A policy that learns to play from pixels may instead
+        learn a smaller representation that keeps only what matters for choosing actions.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig/motivation_teammates.png}
+\caption{Agents that are given the game state cook well, while a vision-language model that only sees the screen
+scores zero. Scores are self-play, averaged over 5 layouts. \TODO{VLM team: check numbers, explain the asterisk, and
+add the prompt / episode setup in \cref{sec:policy}.}}
+\label{fig:motivation}
+\end{figure}
+
+To study this, we turn the 2D Overcooked-AI environment into a vision problem (\cref{sec:env}). A 3D renderer draws the kitchen in
+perspective (\cref{fig:teaser}), a camera follows the chefs as in the real game, and customer orders appear as
+tickets on the screen. We then use linear probes~\cite{alain2016probes} to measure what different encoders, and the
+encoders inside trained policies, know about the game. Our main findings are:
+\begin{itemize}
+  \item A CNN can read the game state almost perfectly, but only if trained with a moving camera. Otherwise every
+        encoder memorises where each tile appears on the screen (\cref{sec:state}).
+  \item A pixel policy trained with behaviour cloning (BC) and PPO~\cite{schulman2017ppo} plays as well as a
+        policy given the true state, but its encoder keeps only the parts of the state it acts on, including the
+        next order (\cref{sec:policy,sec:orders}).
+  \item When the scripted expert is far from optimal, PPO beats it by finding a better routine on its own, and
+        changes the encoder only by trading one detail for another (\cref{sec:rush,sec:qual}).
+\end{itemize}
+\TODO{One sentence on the web demo (play with the agent in a browser) and who did which part.}

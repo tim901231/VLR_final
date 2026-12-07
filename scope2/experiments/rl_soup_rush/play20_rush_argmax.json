@@ -1,0 +1,12 @@
+{
+ "/workspace/overcook/rl_soup_rush/ppo_state_rush/ppo_u0469.pt": {
+  "return": 735.1,
+  "return_std": 65.67868756301392,
+  "n": 20,
+  "soups": 16.95,
+  "wrong": 0.0,
+  "served": 16.95,
+  "in_order": 10.1,
+  "expired": 8.1
+ }
+}

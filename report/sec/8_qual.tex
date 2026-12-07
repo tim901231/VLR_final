@@ -1,0 +1,23 @@
+\section{Qualitative Results}
+\label{sec:qual}
+
+\noindent\textbf{What the encoder keeps.} \Cref{fig:qual}a shows what a linear probe reads from one test frame. The
+state CNN reads every item. The policy CNN that started from it still finds both chefs and the soup waiting by the
+serving window, but it misses the spare tomatoes and the onion left on the counters. This holds over all test
+frames: soups on counters are read as well as by the state CNN, while spare onions almost never are. The policy keeps
+a counter item when it may have to pick it up and serve it, and forgets the rest.
+
+\noindent\textbf{Where the policy looks.} In \cref{fig:qual}b we hide one 32-pixel patch at a time and measure how much
+the output changes. The action depends mostly on the area around the chef itself, which decides the next step. The
+value, the policy's guess of its future reward, depends on the order tickets and on both pots. The two heads read
+different parts of the same compact features: a local view to move, and the tickets and pots to judge how the game
+is going.
+
+\noindent\textbf{How PPO beats its teacher.} \Cref{fig:qual}c shows the two pots during one rush-hour game. The
+teacher cooks whatever the oldest ticket asks for in any free pot. A chef often walks across the kitchen to the far
+ingredient box, so pots stay half filled (grey) or empty for long stretches. PPO found a simple routine that nobody
+gave it: the left pot, next to the onion box, cooks only onion soup, and the right pot only tomato soup. Over 20 games
+PPO cooks every soup in ``its'' pot, against about two thirds for the teacher. Filling a pot becomes about a third
+faster, and the pots spend more of the game cooking (42\% vs.\ 33\% of the time). PPO also almost never stands still,
+while the teacher waits in about one step out of five. The best scripted rule turns out to use the same one-pot-per-recipe
+routine and keeps the pots cooking just as much, so PPO found on its own what makes the best rule good.

@@ -9,9 +9,17 @@ Two layers:
    INTERACT at the target, yielding when blocking the teammate, and a random unstuck move
    when positions have not changed for a few steps.
 
-Supports onion-only recipes (3-onion soup). In split kitchens (forced_coordination) a chef
+Supports single-ingredient soups (3 onions or 3 tomatoes). Each pot cooks one ingredient: the one
+already in it, else the one whose dispenser is nearest (soup_rush: left pot onion, right pot tomato),
+and a chef only puts an ingredient into a pot of that type, so it never makes a mixed soup (worth 0,
+and a penalty on soup_rush). In onion-only kitchens this is the original onion strategy. In split kitchens (forced_coordination) a chef
 that cannot reach any pot becomes a supplier that passes onions/dishes over the shared
 counters, and the other chef picks them up from there.
+
+`follow_orders=True` (env with the timed order queue, envs.EnvConfig.orders) gives each empty pot the recipe of
+the oldest open order that no pot or held soup already covers (oldest first, so streak tips are kept), and
+holds a finished soup until an open order matches it (a soup matching no order costs a penalty).
+`priority="value"` instead serves the highest-paying open order first (orders with per-recipe pay, EnvConfig.order_values).
 
 `epsilon` replaces each chef's action with a uniform random one with that probability,
 which diversifies demonstrations (useful for BC robustness).
@@ -35,10 +43,10 @@ P_DELIVER, P_SOUP, P_START, P_DISH, P_ONION, P_ONION_NEXT, P_DROP, P_IDLE = 9, 8
 
 
 class Task:
-    __slots__ = ("kind", "targets", "priority", "wait_until_ready")
+    __slots__ = ("kind", "targets", "priority", "wait_until_ready", "ing")
 
-    def __init__(self, kind, targets, priority, wait_until_ready=False):
-        self.kind, self.targets, self.priority = kind, list(targets), priority
+    def __init__(self, kind, targets, priority, wait_until_ready=False, ing="onion"):
+        self.kind, self.targets, self.priority, self.ing = kind, list(targets), priority, ing
         self.wait_until_ready = wait_until_ready  # stand facing target but STAY until soup is ready
 
     def __repr__(self):
@@ -53,6 +61,7 @@ class KitchenMap:
         self.walkable = set(mdp.get_valid_player_positions())
         self.pots = list(mdp.get_pot_locations())
         self.onion_disp = list(mdp.get_onion_dispenser_locations())
+        self.tomato_disp = list(mdp.get_tomato_dispenser_locations())
         self.dish_disp = list(mdp.get_dish_dispenser_locations())
         self.serve = list(mdp.get_serving_locations())
         self.counters = list(mdp.get_counter_locations())
@@ -64,6 +73,22 @@ class KitchenMap:
                 if t not in self.walkable:
                     self.access[t] = [n for n in _neighbours(t) if n in self.walkable]
         pot_cells = {c for p in self.pots for c in self.access[p]}
+        # ingredients with a dispenser whose pure 3-soup is on the menu (any, if the menu is open)
+        menu = {tuple(sorted(r["ingredients"])) for r in mdp.start_all_orders}
+        self.disp = {}
+        for ing, ds in (("onion", self.onion_disp), ("tomato", self.tomato_disp)):
+            if ds and (not menu or (ing,) * 3 in menu):
+                self.disp[ing] = ds
+        if not self.disp:
+            self.disp = {"onion": self.onion_disp}
+        self.ings = tuple(self.disp)
+        # default ingredient of each pot: the nearest dispenser (walking distance between access cells)
+        self.pot_pref = {}
+        for p in self.pots:
+            def d(ing):
+                return min((self.dist[a].get(b, 1e6) for a in self.access[p] for ds in self.disp[ing]
+                            for b in self.access.get(ds, [])), default=1e6)
+            self.pot_pref[p] = min(self.ings, key=d)
         self.parking = [c for c in self.walkable if c not in pot_cells] or list(self.walkable)
 
     def _bfs(self, src, blocked):
@@ -92,8 +117,14 @@ def _add(c, d):
 
 
 class ScriptedJointPolicy:
-    def __init__(self, epsilon=0.0, seed=None, stuck_patience=3):
+    def __init__(self, epsilon=0.0, seed=None, stuck_patience=3, follow_orders=False, priority="fifo"):
         self.epsilon = epsilon
+        self.follow_orders = follow_orders
+        # "fifo": oldest order first | "value": highest-paying order first (ties: oldest)
+        # "hold": cook each pot's default recipe like the naive expert, only hold soups no open order wants
+        self.priority = priority
+        self.orders = None  # open orders (OrderQueue.view), oldest first, when following orders
+        self._dyn_pref = {}
         self.rng = np.random.default_rng(seed)
         self.stuck_patience = stuck_patience
         self.km = None
@@ -106,6 +137,7 @@ class ScriptedJointPolicy:
 
     # ------------------------------------------------------------------ API
     def __call__(self, env):
+        self.orders = env.order_view() if self.follow_orders and getattr(env, "queue", None) is not None else None
         return self.act(env.mdp, env.state)
 
     def act(self, mdp, state):
@@ -120,6 +152,52 @@ class ScriptedJointPolicy:
         return np.array(actions, dtype=np.int64)
 
     # ------------------------------------------------------- task allocation
+    def _pot_ing(self, state, p):
+        """The ingredient pot p accepts: what is already in it, else its default."""
+        if state.has_object(p):
+            ings = set(state.get_object(p).ingredients)
+            if len(ings) == 1:
+                return ings.pop()
+        return self._dyn_pref.get(p, self.km.pot_pref[p])
+
+    def _order_prefs(self, state):
+        """Empty pot -> ingredient of the oldest open order not yet covered by a pot's contents or a held soup."""
+        km = self.km
+        if self.priority == "hold":
+            return {}
+        orders = self.orders
+        if self.priority == "value":
+            orders = sorted(orders, key=lambda o: -o.get("value", 0))  # stable: oldest first among equals
+        demand = [o["recipe"][0] for o in orders if len(set(o["recipe"])) == 1 and o["recipe"][0] in km.ings]
+        covered = []
+        for p in km.pots:
+            if state.has_object(p):
+                ings = set(state.get_object(p).ingredients)
+                if len(ings) == 1:
+                    covered.append(next(iter(ings)))
+        for pl in state.players:
+            if pl.held_object is not None and pl.held_object.name == "soup":
+                ings = set(pl.held_object.ingredients)
+                if len(ings) == 1:
+                    covered.append(next(iter(ings)))
+        for g in covered:
+            if g in demand:
+                demand.remove(g)
+        empty = [p for p in km.pots if not state.has_object(p)]
+        prefs = {}
+        for g in demand:
+            if not empty:
+                break
+            p = min(empty, key=lambda p: min((km.dist[a].get(b, 1e6) for a in km.access[p] for ds in km.disp[g]
+                                              for b in km.access.get(ds, [])), default=1e6))
+            prefs[p] = g; empty.remove(p)
+        return prefs
+
+    def _soup_wanted(self, soup):
+        if self.orders is None:
+            return True
+        return any(sorted(o["recipe"]) == sorted(soup.ingredients) for o in self.orders)
+
     def _pot_info(self, state):
         info = {}
         for p in self.km.pots:
@@ -140,6 +218,7 @@ class ScriptedJointPolicy:
 
     def assign_tasks(self, state):
         km, mdp = self.km, self.km.mdp
+        self._dyn_pref = self._order_prefs(state) if self.orders is not None else {}
         pots = self._pot_info(state)
         players = state.players
         held = [p.held_object.name if p.held_object is not None else None for p in players]
@@ -148,11 +227,14 @@ class ScriptedJointPolicy:
         idle_pots = [p for p, (st, n, _) in pots.items() if st in ("empty", "idle") and n < 3]
         soup_pots = [p for p, (st, n, _) in pots.items()
                      if st in ("cooking", "ready") or (st == "idle" and n == 3)]
-        # anticipate: a pot whose missing onions are all in the chefs' hands will need a dish soon
-        onions_in_hand = sum(h == "onion" for h in held)
+        pot_ing = {p: self._pot_ing(state, p) for p in km.pots}
+        INGS = km.ings
+        # anticipate: a pot whose missing ingredients are all in the chefs' hands will need a dish soon
+        in_hand = {g: sum(h == g for h in held) for g in INGS}
         for p in sorted(idle_pots, key=lambda p: -pots[p][1]):
-            if pots[p][1] > 0 and 3 - pots[p][1] <= onions_in_hand:
-                onions_in_hand -= 3 - pots[p][1]
+            g = pot_ing[p]
+            if pots[p][1] > 0 and 3 - pots[p][1] <= in_hand.get(g, 0):
+                in_hand[g] -= 3 - pots[p][1]
                 soup_pots.append(p)
         start_pots = [p for p, (st, n, _) in pots.items() if st == "idle" and n == 3 and not mdp.old_dynamics]
 
@@ -177,13 +259,16 @@ class ScriptedJointPolicy:
             return Task("drop", tg, priority) if tg else Task("idle", [], P_IDLE)
 
         # 1. players already holding something
-        order = sorted(range(2), key=lambda i: {"soup": 0, "dish": 1, "onion": 2}.get(held[i], 3))
+        order = sorted(range(2), key=lambda i: {"soup": 0, "dish": 1, "onion": 2, "tomato": 2}.get(held[i], 3))
         for i in order:
             h = held[i]
             if h is not None and not reaches_pot[i] and h in ("onion", "dish"):
                 tasks[i] = handoff_task(i, P_DISH if h == "dish" else P_ONION)
             elif h == "soup":
-                tasks[i] = Task("deliver", km.serve, P_DELIVER)
+                if self._soup_wanted(players[i].held_object):
+                    tasks[i] = Task("deliver", km.serve, P_DELIVER)
+                else:  # no open order for it yet: wait with it (delivering would cost a penalty)
+                    tasks[i] = Task("park", km.serve, P_IDLE)
             elif h == "dish":
                 if dish_needed:
                     tgt = min(dish_needed, key=lambda p: (pots[p][0] != "ready", pots[p][0] != "cooking",
@@ -199,12 +284,12 @@ class ScriptedJointPolicy:
                 else:  # extra dish: park it on a counter if the teammate also has one, else wait near pots
                     tasks[i] = (Task("drop", self._free_counters(state, near=pos[i]), P_DROP)
                                 if held[1 - i] == "dish" else Task("park", km.pots, P_IDLE))
-            elif h == "onion":
-                open_pots = [p for p in idle_pots if slots[p] > 0 and can(i, p)]
+            elif h in ("onion", "tomato"):
+                open_pots = [p for p in idle_pots if slots[p] > 0 and can(i, p) and pot_ing[p] == h]
                 if open_pots:
                     tgt = min(open_pots, key=lambda p: (-pots[p][1], km.cost_to_interact(pos[i], p)))
                     slots[tgt] -= 1
-                    tasks[i] = Task("put_onion", [tgt], P_ONION)
+                    tasks[i] = Task("put_onion", [tgt], P_ONION, ing=h)
                 elif dish_needed and held[1 - i] not in ("dish", "soup") and \
                         any(pots[p][0] == "ready" for p in dish_needed):
                     tasks[i] = Task("drop", self._free_counters(state, near=pos[i]), P_DROP)
@@ -218,8 +303,10 @@ class ScriptedJointPolicy:
             dish_src = km.dish_disp + self._counter_items(state, "dish")
             n_open = sum(max(0, s) for s in slots.values())
             # onions to pre-fetch for the soups that follow the ones currently cooking
-            parked_onions = sum(t is not None and t.kind == "park" and held[k] == "onion" for k, t in enumerate(tasks))
-            next_slots = 3 * len(soup_pots) - parked_onions
+            parked = {g: sum(t is not None and t.kind == "park" and held[k] == g for k, t in enumerate(tasks)) for g in INGS}
+            open_by = {g: sum(max(0, slots[p]) for p in slots if pot_ing[p] == g) for g in INGS}
+            next_by = {g: 3 * sum(km.pot_pref[p] == g for p in soup_pots) - parked[g] for g in INGS}
+            next_slots = sum(next_by.values())
 
             def candidates(i):
                 c = [Task("idle", [], P_IDLE)]
@@ -237,10 +324,12 @@ class ScriptedJointPolicy:
                         c.append(Task("start_cook", [p], P_START))
                 if dish_needed and my_dishes:
                     c.append(Task("get_dish", my_dishes, P_DISH))
-                if n_open > 0 and my_onions:
-                    c.append(Task("get_onion", my_onions, P_ONION))
-                elif next_slots > 0 and my_onions and not split:
-                    c.append(Task("get_onion_next", my_onions, P_ONION_NEXT))
+                for g in INGS:
+                    src = [t for t in km.disp[g] + self._counter_items(state, g) if can(i, t)]
+                    if open_by[g] > 0 and src:
+                        c.append(Task("get_onion", src, P_ONION, ing=g))
+                    elif next_by[g] > 0 and src and not split and n_open == 0:
+                        c.append(Task("get_onion_next", src, P_ONION_NEXT, ing=g))
                 return c
 
             def cost(i, t):
@@ -252,7 +341,9 @@ class ScriptedJointPolicy:
                 # capacity constraints
                 if kinds.count("get_dish") > len(dish_needed) or kinds.count("start_cook") > len(start_pots):
                     continue
-                if kinds.count("get_onion") > n_open or kinds.count("get_onion_next") > max(0, next_slots):
+                if any(sum(t.kind == "get_onion" and t.ing == g for t in combo) > open_by[g] or
+                       sum(t.kind == "get_onion_next" and t.ing == g for t in combo) > max(0, next_by[g])
+                       for g in INGS):
                     continue
                 key = (sum(t.priority for t in combo), -sum(cost(i, t) for i, t in zip(free, combo)),
                        self.rng.random())  # random tie-break -> diverse but equally good play

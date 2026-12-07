@@ -12,8 +12,7 @@ its own. `--level subtask` (or `tile`: "walk to tile k and interact") trains a m
 the policy loss, and returns are discounted by gamma**duration. Step counts and
 `--total-timesteps` are always in primitive environment steps.
 
-`--orders on|off|auto` uses the timed order queue (auto: on for soup_rush) and
-`--wrong-dish-penalty` charges a soup served that is on no open order. `--omni-prob p` starts a
+`--omni-prob p` starts a
 fraction p of episodes from random mid-game states (OmniReset, see omni.py); logged returns and
 best.pt use only episodes from the standard start. `--layout a,b,c` trains one policy on several
 kitchens at once (env i plays layout i mod 3); scores are also logged per kitchen.
@@ -44,7 +43,7 @@ import torch  # noqa: E402
 import torch.nn as nn  # noqa: E402
 
 from overcooked_rl.envs import EnvConfig, SubprocVecEnv  # noqa: E402
-from overcooked_rl.models import PIXEL_ARCHS, ActorCritic  # noqa: E402
+from overcooked_rl.models import PIXEL_ARCHS, ActorCritic, freeze_batchnorm  # noqa: E402
 
 
 @dataclass
@@ -55,12 +54,17 @@ class PPOArgs:
     old_dynamics: bool = True
     obs_type: str = "featurized"  # featurized | lossless | pixels
     pixel_size: int = 64
+    camera: str = "fixed"  # pixels: fixed | follow
+    orders: bool = False  # timed random order queue as the reward, tickets drawn on pixel observations
+    order_interval: int = 30  # order-queue rules, see envs.EnvConfig
+    order_patience: int = 150
+    order_values: str = ""
+    order_expire_penalty: float = 10.0
+    order_tip_step: int = 4
     level: str = "primitive"  # primitive | subtask | tile (planner-executed options, semi-MDP)
     subtask_wait: int = 3
     planner: str = "central"  # macro levels: central (joint prioritised planning) | decentral (own path only)
     subtask_mask: bool = True  # macro levels: mask impossible options
-    orders: str = "auto"  # timed order queue: auto (on for soup_rush) | on | off
-    wrong_dish_penalty: float = 10.0  # orders: per served soup that is on no open order
     omni_prob: float = 0.0  # OmniReset: fraction of episodes starting from a random mid-game state
     # reward
     reward: str = "sparse"  # sparse | shaped
@@ -69,12 +73,13 @@ class PPOArgs:
     reward_scale: float = 0.1
     idle_penalty: float = 0.0  # per idle game step per chef (same cell, facing, held item); 0 = off
     # model
-    arch: str = "auto"  # auto | mlp | cnn | pixel (Nature CNN) | impala (ResNet)
+    arch: str = "auto"  # auto | mlp | cnn | pixel (Nature CNN) | impala (ResNet) | cnn8 (scope-2 CNN)
     share_encoder: str = "auto"  # auto (= on for pixel archs) | true | false
     hidden: int = 256
     layers: int = 2
     obs_norm: bool = True
     init_from: str = ""  # checkpoint to initialise weights from (e.g. a BC policy)
+    init_encoder: str = ""  # (cnn8) start only the CNN from a scope-2 encoder checkpoint; policy/value heads start fresh
     critic_warmup: int = 0  # first N updates train only the value function (use with init_from)
     freeze_obs_norm: bool = False  # forced on with init_from: keep the normaliser the policy was trained with
     critic: str = "local"  # local (critic sees own obs) | central (MAPPO: own + teammate obs)
@@ -102,6 +107,7 @@ class PPOArgs:
     out_dir: str = "runs"
     save_every: int = 20  # updates
     ckpt_every_steps: int = 0  # also keep ckpts/step_<N>.pt every N env steps (+ step 0) for learning-stage analysis; 0 = off
+    keep_every: int = 0  # also keep ppo_u<update>.pt every N updates (0 = off), e.g. for probing training progress
     video: bool = True  # render a 3D eval video at the end
     device: str = "cuda"
     torch_threads: int = 2  # CPU threads for the learner process (the network runs on the GPU)
@@ -145,10 +151,13 @@ def train(args: PPOArgs):
     device = torch.device(args.device if torch.cuda.is_available() else "cpu")
     torch.backends.cudnn.benchmark = True
 
-    env_cfg = EnvConfig(args.layout, args.horizon, args.old_dynamics, args.obs_type, args.pixel_size,
+    env_cfg = EnvConfig(args.layout, args.horizon, args.old_dynamics, args.obs_type, args.pixel_size, args.camera,
                         level=args.level, gamma=args.gamma, subtask_wait=args.subtask_wait,
                         planner=args.planner, subtask_mask=args.subtask_mask, orders=args.orders,
-                        wrong_dish_penalty=args.wrong_dish_penalty, omni_prob=args.omni_prob)
+                        order_interval=args.order_interval, order_patience=args.order_patience,
+                        order_values=args.order_values, order_expire_penalty=args.order_expire_penalty,
+                        order_tip_step=args.order_tip_step,
+                        omni_prob=args.omni_prob)
     envs = SubprocVecEnv(env_cfg, args.num_envs, args.num_workers, seed=args.seed)
     obs_shape, N, T = envs.obs_shape, args.num_envs, args.num_steps
     obs_dtype = torch.uint8 if envs.obs_dtype == np.uint8 else torch.float32  # pixels stay uint8
@@ -178,6 +187,12 @@ def train(args: PPOArgs):
         # updating the normaliser with on-policy states would shift the inputs of the loaded policy
         args.freeze_obs_norm = True
         print(f"initialised weights from {args.init_from} (obs normaliser frozen)")
+    if args.init_encoder:
+        assert args.arch == "cnn8" and not args.init_from, "--init-encoder needs --arch cnn8 and no --init-from"
+        enc_sd = torch.load(args.init_encoder, map_location="cpu")["encoder"]
+        model.actor_enc.net.load_state_dict({k[len("net."):]: v for k, v in enc_sd.items() if k.startswith("net.")})
+        print(f"CNN initialised from {args.init_encoder}; policy and value heads random")
+    freeze_batchnorm(model)  # (cnn8) BN keeps its running statistics: rollout and update batches differ
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, eps=1e-5)
 
     obs_buf = torch.zeros((T, A, *obs_shape), dtype=obs_dtype, device=device)
@@ -366,7 +381,7 @@ def train(args: PPOArgs):
             m["ep_idle_frac"] = float(np.mean([e["idle_frac"] for e in ep_stats]))
             if subtask:
                 m["ep_decisions"] = float(np.mean([e["decisions"] for e in ep_stats]))
-            for k in ("score", "orders_served", "orders_expired", "orders_wasted"):
+            for k in ("served", "expired", "wrong_deliveries"):
                 if k in ep_stats[0]:
                     m[f"ep_{k}"] = float(np.mean([e[k] for e in ep_stats if k in e]))
             if len(envs.layouts) > 1:
@@ -384,8 +399,8 @@ def train(args: PPOArgs):
         if update % 5 == 0 or update == 1:
             print(f"upd {update}/~{num_updates} step {global_step:,} sps {sps} | "
                   f"sparse_ret {m.get('ep_sparse_return', float('nan')):.1f} soups {m.get('ep_soups', 0):.2f} "
-                  + (f"wasted {m['ep_orders_wasted']:.2f} expired {m['ep_orders_expired']:.2f} "
-                     if "ep_orders_wasted" in m else "")
+                  + (f"served {m['ep_served']:.1f} wrong {m['ep_wrong_deliveries']:.2f} expired {m['ep_expired']:.2f} "
+                     if "ep_served" in m else "")
                   + (" ".join(f"{L[:6]} {m[f'ep_sparse_return/{L}']:.0f}" for L in envs.layouts
                               if f"ep_sparse_return/{L}" in m) + " " if len(envs.layouts) > 1 else "")
                   + f"| idle {m.get('ep_idle_frac', float('nan')):.2f} "
@@ -402,6 +417,9 @@ def train(args: PPOArgs):
                  {"train_sparse_return": m.get("ep_sparse_return")})
             while next_ckpt <= global_step:
                 next_ckpt += args.ckpt_every_steps
+        if args.keep_every and (update % args.keep_every == 0 or global_step >= stop_at):
+            save(f"ppo_u{update:04d}.pt", update, global_step,
+                 {"train_sparse_return": m.get("ep_sparse_return")})
 
     envs.close()
     writer.close()

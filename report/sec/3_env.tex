@@ -1,0 +1,24 @@
+\section{A 3D Overcooked-AI Environment}
+\label{sec:env}
+
+\noindent\textbf{Rendering.} We draw every game state with a 3D renderer (\cref{fig:teaser}). The kitchen is seen in
+perspective with lighting and shadows, chefs walk smoothly between tiles, and each cooking pot shows a progress bar.
+Rendering runs on the GPU at about 2{,}000 frames per second, fast enough for RL. A \emph{fixed} camera shows the
+whole kitchen. A \emph{follow} camera zooms in and keeps both chefs in view, so the same tile appears at different
+places in the image over time. \TODO{Renderer team: add implementation details and the web demo.}
+
+\noindent\textbf{What the agent sees.} Each chef gets one 224$\times$224 RGB frame per step, drawn so that the chef
+always appears in the same colour (``me'') and the partner in the other. One shared policy controls both chefs.
+
+\noindent\textbf{Orders.} The original game pays for any soup. We add customer orders, as in the real game. Orders
+with a random recipe (onion or tomato soup) arrive over time and are drawn as tickets with a time bar at the top of
+the screen. Serving an order pays 20 points, plus a bonus for serving it early and a tip for serving the oldest order
+first. An order that runs out of time costs 10, and so does a soup that no customer ordered. The recipes come from a
+new random seed every game, so a policy cannot memorise them.
+
+\noindent\textbf{Kitchens and labels.} For state reading we use the human gameplay data of
+Overcooked-AI~\cite{carroll2019utility} (43{,}492 frames on 10 kitchens, with 3 more kitchens held out as unseen).
+Policies are trained on \texttt{soup\_rush}, a new 9$\times$5 kitchen with an onion box on one side and a tomato box on
+the other. Every frame is labelled per tile with 9 attributes: chef location and facing, held item, item on a
+counter, number of onions and tomatoes in a pot, pot status and cooking progress. Our \emph{state score} averages the
+chef-location accuracy and the F1 score of the other attributes (1.0 is perfect).

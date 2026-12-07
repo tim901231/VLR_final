@@ -62,6 +62,9 @@ def run_episode(env: OvercookedSelfPlayEnv, policy):
     env.reset()
     policy.reset()
     ro = {"states": [env.state], "actions": [], "rewards": [], "shaped": []}
+    queue = getattr(env, "queue", None)
+    if queue is not None:
+        ro["orders"] = [env.order_view()]  # open orders seen at each state (drawn on pixel observations)
     while True:
         actions = np.asarray(policy(env), dtype=np.int64)
         _, sparse, shaped, done, info = env.step(actions)
@@ -69,6 +72,8 @@ def run_episode(env: OvercookedSelfPlayEnv, policy):
         ro["actions"].append(actions)
         ro["rewards"].append(sparse)
         ro["shaped"].append(shaped)
+        if queue is not None:
+            ro["orders"].append(env.order_view())
         if done:
             return info["episode"], ro
 
@@ -100,8 +105,8 @@ def evaluate(policy, env_cfg: EnvConfig, episodes=10, video_path=None, video_epi
         if ep < video_episodes:
             kept.append((ro["states"], ro["rewards"]))
         if verbose:
-            extra = (f" score {s['score']:.0f} served {s['orders_served']} wasted {s['orders_wasted']} "
-                     f"expired {s['orders_expired']}") if "score" in s else ""
+            extra = (f" served {s['served']} wrong {s['wrong_deliveries']} expired {s['expired']}"
+                     if "served" in s else "")
             print(f"  ep {ep}: sparse_return {s['sparse_return']:.0f} soups {s['soups_delivered']}{extra}")
     rets = np.array([s["sparse_return"] for s in stats])
     summary = {"mean_sparse_return": float(rets.mean()), "std": float(rets.std()),
@@ -116,10 +121,18 @@ def evaluate(policy, env_cfg: EnvConfig, episodes=10, video_path=None, video_epi
     return summary
 
 
+def _known_fields(cfg: dict) -> dict:
+    """Drop env_config keys this EnvConfig no longer has (older checkpoints)."""
+    import dataclasses
+
+    names = {f.name for f in dataclasses.fields(EnvConfig)}
+    return {k: v for k, v in cfg.items() if k in names and not (k == "orders" and isinstance(v, str))}
+
+
 def policy_from_checkpoint(path, deterministic=False, device="cpu", env_overrides=None):
     """Joint policy for a PPO/BC checkpoint (primitive or sub-task level) and its env config."""
     model, ckpt = ActorCritic.from_checkpoint(path, map_location=device)
-    env_cfg = EnvConfig(**{**ckpt["env_config"], **(env_overrides or {})})
+    env_cfg = EnvConfig(**{**_known_fields(ckpt["env_config"]), **(env_overrides or {})})
     if env_cfg.level in ("subtask", "tile"):
         from overcooked_rl.subtasks import SubtaskJointPolicy
 

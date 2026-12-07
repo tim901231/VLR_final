@@ -185,3 +185,7 @@ data/play_sessions/
 web_play/logs/
 web_play/leaderboard.json
 src/overcooked_ai_py/data/planners/*_solo_mp.pkl
+
+# report figures and project-page images are part of the repo
+!report/fig/*.png
+!docs/assets/images/*.png

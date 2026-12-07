@@ -1,0 +1,15 @@
+\begin{abstract}
+Most game-playing agents in Overcooked are given the exact game state, while a vision-language model that only sees
+the screen cannot deliver a single soup. We ask what a vision agent actually needs to learn to cook. First, can a
+vision encoder learn to read the game state from frames? Second, is the full game state the right thing for a
+policy to learn, or does the policy learn a smaller, task-focused representation while it learns to play? We build a
+3D renderer for the 2D Overcooked-AI benchmark, with a moving camera and order tickets on the screen, and study encoders and pixel policies
+with linear probes. A CNN can read the state almost perfectly, but only if it is trained with a moving camera.
+Otherwise every encoder just memorises where things appear on the screen. A pixel policy trained with behaviour
+cloning and PPO plays as well as the scripted expert, yet its encoder keeps only what it acts on, such as chef
+positions, pot status and the next order, and forgets spare items, even when it starts from a full state reader. PPO
+improves the score five times while barely changing these features. Finally, in a busier restaurant where the
+scripted expert is far from optimal, PPO beats the teacher it imitated by finding a better kitchen routine on its
+own. It changes the encoder more, but only by trading one detail for another, not by learning more of the state.
+Code and videos are available at \url{https://tim901231.github.io/VLR_final/}.
+\end{abstract}

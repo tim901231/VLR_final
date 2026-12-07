@@ -4,7 +4,7 @@ Each `runs/<run>/ckpts/step_<N>.pt` is played for `--episodes` games from the st
 (OmniReset off), once per kitchen for multi-kitchen runs. Results go to `runs/<run>/probe.csv`
 (one row per snapshot and kitchen), sorted by step:
 
-    step, layout, mean_return, std_return, mean_soups, train_return [, score, served, wasted, expired]
+    step, layout, mean_return, std_return, mean_soups, train_return [, served, wrong_deliveries, expired]
 
     python -m overcooked_rl.probe runs/stages_cramped_room --episodes 10 --workers 8
 """
@@ -37,7 +37,7 @@ def _score(job):
     row = {"step": int(ck["global_step"]), "layout": layout, "mean_return": float(rets.mean()),
            "std_return": float(rets.std()), "mean_soups": float(np.mean([s["soups_delivered"] for s in stats])),
            "train_return": ck.get("train_sparse_return")}
-    for k in ("score", "orders_served", "orders_wasted", "orders_expired"):
+    for k in ("served", "wrong_deliveries", "expired"):
         if k in stats[0]:
             row[k] = float(np.mean([s[k] for s in stats]))
     return row

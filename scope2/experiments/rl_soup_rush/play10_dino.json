@@ -1,0 +1,23 @@
+{
+ "/workspace/overcook/rl_soup_rush/bc_dino3_patch/bc.pt": {
+  "return": 126.0,
+  "return_std": 79.01898506055365,
+  "n": 10,
+  "soups": 6.3,
+  "wrong": 0.0
+ },
+ "/workspace/overcook/rl_soup_rush/bc_dino_patch/bc.pt": {
+  "return": 66.0,
+  "return_std": 54.4426303552648,
+  "n": 10,
+  "soups": 3.3,
+  "wrong": 0.0
+ },
+ "/workspace/overcook/rl_soup_rush/bc_dino_cls/bc.pt": {
+  "return": 7.0,
+  "return_std": 11.0,
+  "n": 10,
+  "soups": 0.5,
+  "wrong": 0.1
+ }
+}

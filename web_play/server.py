@@ -44,6 +44,7 @@ LAYOUTS = ["cramped_room", "asymmetric_advantages", "coordination_ring",
            "forced_coordination", "counter_circuit_o_1order", "soup_rush"]
 # kitchens that use the timed order queue (orders arrive, expire, pay tips); see order_queue.py
 ORDER_LAYOUTS = ("soup_rush",)
+WRONG_PENALTY = {"soup_rush": 10}  # coins lost for a soup nobody ordered
 KEYS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0), "interact": "interact",
         "swap": "swap"}  # swap = switch chef (solo mode)
 STAY = (0, 0)
@@ -238,7 +239,8 @@ class Room:
         env.reset()
         queue = None
         if self.layout in ORDER_LAYOUTS:
-            queue = OrderQueue.for_mdp(mdp, seed=random.randrange(1 << 30))
+            queue = OrderQueue.for_mdp(mdp, seed=random.randrange(1 << 30),
+                                     wrong_penalty=WRONG_PENALTY.get(self.layout, 0))
         ai = [None] * n_chefs
         if self.mode == "ai":
             try:

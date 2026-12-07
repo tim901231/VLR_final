@@ -1,0 +1,22 @@
+{
+ "/workspace/overcook/rl_soup_rush/ppo_cnn8_value2/ppo_u0235.pt": {
+  "return": 723.75,
+  "return_std": 59.158156664994216,
+  "n": 20,
+  "soups": 17.2,
+  "wrong": 0.45,
+  "served": 16.75,
+  "in_order": 10.15,
+  "expired": 8.2
+ },
+ "/workspace/overcook/rl_soup_rush/ppo_cnn8_hold/ppo_u0469.pt": {
+  "return": 725.7,
+  "return_std": 64.76503686403645,
+  "n": 20,
+  "soups": 17.05,
+  "wrong": 0.2,
+  "served": 16.85,
+  "in_order": 9.95,
+  "expired": 8.1
+ }
+}
