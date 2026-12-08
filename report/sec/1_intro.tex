@@ -8,7 +8,7 @@ and how long each soup still needs to cook. A human player never gets this list.
 screen.
 
 When an agent only gets the screen, the picture changes. In our tests a recent vision-language model, given only the
-game image and the rules as text, delivers zero soups, no better than random actions (\cref{fig:motivation}). This
+game image and the rules as text, delivers zero soups, no better than random actions (\cref{tab:motivation}). This
 gap makes us ask a simple question: \emph{what does a vision agent need to learn in order to cook?} We split it
 into two parts.
 \begin{enumerate}
@@ -18,14 +18,33 @@ into two parts.
         learn a smaller representation that keeps only what matters for choosing actions.
 \end{enumerate}
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\linewidth]{fig/motivation_teammates.png}
-\caption{Agents that are given the game state cook well, while a vision-language model that only sees the screen
-scores zero. Scores are self-play, averaged over 5 layouts. \TODO{VLM team: check numbers, explain the asterisk, and
-add the prompt / episode setup in \cref{sec:policy}.}}
-\label{fig:motivation}
-\end{figure}
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{@{}lllr@{}}
+\toprule
+Input & Given as & Method & Avg.\ soups \\
+\midrule
+\multirow{7}{*}{true state} & \multirow{3}{*}{symbolic} & PPO~\cite{carroll2019utility} & 8.3 \\
+ & & PBT~\cite{carroll2019utility} & 8.9 \\
+ & & IPPO~\cite{rutherford2024jaxmarl} & 13.7 \\
+\cmidrule(l){2-4}
+ & \multirow{4}{*}{text} & GPT-3.5-turbo~\cite{agashe2023llmcoordination} & 2.4 \\
+ & & Mixtral-8x7B~\cite{agashe2023llmcoordination} & 5.1 \\
+ & & GPT-4o~\cite{agashe2023llmcoordination} & 6.8 \\
+ & & GPT-4-turbo~\cite{agashe2023llmcoordination} & 9.2 \\
+\midrule
+pixels & frames & Qwen3.8-27B & \textbf{0} \\
+\midrule
+-- & -- & Random actions & 0.03 \\
+\bottomrule
+\end{tabular}
+\caption{How many soups two copies of an agent serve in one 400-step game, averaged over the 5 classic kitchens
+(so not a whole number). Papers report score, 20 per soup; true-state numbers are from the papers. \textcolor{red}{At every step each chef gets one $448{\times}448$ frame of the whole
+kitchen from a fixed camera, plus the rules, its chef colour and the six actions as text. It writes a short
+reasoning and then one action, and keeps no memory between steps.}}
+\label{tab:motivation}
+\end{table}
 
 To study this, we turn Overcooked-AI into a vision problem with a 3D renderer, a moving camera and order tickets (\cref{fig:teaser,sec:env}).
 We then use linear probes~\cite{alain2016probes} to measure what encoders and trained policies know about the game.
@@ -37,4 +56,8 @@ Our main findings are:
   \item When the scripted expert is far from optimal, PPO beats it by finding a better routine on its own, and
         changes the encoder only by trading one detail for another (\cref{sec:rush,sec:qual}).
 \end{itemize}
-\TODO{Who did which part.}
+\noindent\textbf{Who did what.} Yu-Rou Tuan reproduced state-based and vision-language baselines and analysed
+their failures (\cref{tab:motivation}). Chung-Ting Tsai trained vision encoders to recover the game state from RGB
+frames and compared pretrained and task-specific features (\cref{sec:state}). Pang-Chi Lo trained RGB-only policies
+from expert games (\cref{sec:policy}). Hao-Tang Tsui extended Overcooked-AI with new kitchens, visual variations and
+configurable task difficulty (\cref{sec:env}).
