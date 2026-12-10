@@ -128,7 +128,7 @@ def draw_stage(long=False):
     d = pickle.load(open(CACHE, "rb"))
     col = {"bad": BAD, "good": GOOD, "ink2": INK2}
     if not long:
-        fig, axes = plt.subplots(1, 3, figsize=(6.9, 1.2), dpi=300)
+        fig, axes = plt.subplots(1, 3, figsize=(6.9, 1.08), dpi=300)
         for ax, p in zip(axes, d["short"]):
             ax.imshow(shrink(p["img"], 0.75), extent=(0, p["img"].shape[1], p["img"].shape[0], 0))
             for (u, v), text, c, dx, dy in p["notes"]:
@@ -138,7 +138,7 @@ def draw_stage(long=False):
                                             mutation_scale=6))
             ax.set_title(p["title"], fontsize=6.8, color=INK, loc="left", pad=2, linespacing=1.1)
             ax.axis("off")
-        fig.subplots_adjust(left=0.003, right=0.997, top=0.885, bottom=0.0, wspace=0.03)
+        fig.subplots_adjust(left=0.003, right=0.997, top=0.875, bottom=0.0, wspace=0.03)
         name = "stuck_strip"
     else:
         fig, axes = plt.subplots(3, 4, figsize=(6.9, 3.25), dpi=300)

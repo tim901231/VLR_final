@@ -9,11 +9,10 @@ before editing.
 The `/workspace/overcook/...` paths are where the files live on the original GPU box.
 
 ## Hard rules
-- **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-09 the main
-  text is **about 10 lines over**: the end of the conclusion (Limitations, Future work) runs onto page 7 before the
-  references. It was about 11 lines over before the rush-hour seeds / recovery update, which was made length-neutral
-  (old `fig/rush.pdf` top panel dropped, Sec. 7 paragraphs merged). There is no room left, and the overflow itself still
-  needs a cut. Every teammate addition must come with an
+- **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-09 (after the Sec. 6 ticket-test table) the
+  main text is **about 12 lines over**: the end of the conclusion's first paragraph, Limitations and Future work run
+  onto page 7 before the references (about 11 lines over before the policy-team edits of that day). There is no room
+  left, and the overflow itself still needs a cut. Every teammate addition must come with an
   equal cut. Candidates, in order: shorten the intro findings list, the DINOv3 paragraph in Sec. 5, the Setup paragraph
   in Sec. 6, or drop the bottom panel of `fig/rush.pdf`. The full-width qualitative figure (`fig/qual.pdf`) is defined at
   the top of `sec/7_rush.tex` so that it lands on page 6. If it floats past the references, move its definition earlier.

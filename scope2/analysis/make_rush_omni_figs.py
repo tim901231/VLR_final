@@ -128,7 +128,7 @@ def rush_combined():
     res = by_run(load("results.json")); rec = by_run(load("recovery.json"))
     sw = {(r["run"], r["kitchen"]): r for r in load("swap.json")}
     s3 = lambda base: [base, base + "_s2", base + "_s3"]  # noqa: E731
-    fig = plt.figure(figsize=(3.35, 1.25), dpi=300)
+    fig = plt.figure(figsize=(3.35, 1.13), dpi=300)
     gs = fig.add_gridspec(1, 2, width_ratios=[1.0, 1.08], wspace=0.55)
     a2 = fig.add_subplot(gs[0, 0]); c = fig.add_subplot(gs[0, 1]); d = None
     best = ex["expert_hold"]["return"]
@@ -165,7 +165,7 @@ def rush_combined():
     c.scatter([], [], s=8, color=BLUE, label="cooks both soups"); c.scatter([], [], s=8, color=GREY, label="tomato soup only")
     c.legend(frameon=False, fontsize=5.4, loc="upper left", handletextpad=0.05, borderaxespad=0.0, labelspacing=0.1)
     c.set_title("(b) final score per seed", fontsize=6.5, color=INK, loc="left", pad=1.5)
-    fig.subplots_adjust(left=0.1, right=0.995, top=0.87, bottom=0.23)
+    fig.subplots_adjust(left=0.1, right=0.995, top=0.86, bottom=0.25)
     save(fig, "rush_combined")
 
 

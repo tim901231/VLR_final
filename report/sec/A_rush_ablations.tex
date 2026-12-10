@@ -32,8 +32,8 @@ first.}
 \end{table}
 
 \Cref{fig:kitchens} shows every kitchen and \cref{tab:settings} every game setting. The state probes of
-\cref{sec:state} are trained on human games from ten Overcooked-AI kitchens. All policies in the main text play
-\texttt{soup\_rush}: a 9$\times$5 kitchen with two pots at the top, an onion box on the left wall, a tomato box on the
+\cref{sec:state} are trained on human games from ten Overcooked-AI kitchens. Almost all policies in the main text
+play \texttt{soup\_rush}: a 9$\times$5 kitchen with two pots at the top, an onion box on the left wall, a tomato box on the
 right wall, plates on the far left and two serving hatches. Without orders it is a plain cooking task. With orders,
 the tickets on the screen decide which soup pays. Rush hour makes orders come faster than two chefs can cook and
 makes tomato soup the expensive dish, so a player must choose what to cook.
@@ -227,7 +227,7 @@ against 0.75--0.78, \cref{fig:probescore}). An auxiliary loss that predicts thes
 from about 0.62 to 0.90, but the policy still cooks only tomato soup. This fits \cref{sec:policy}: what a policy keeps
 follows what it does, and reading more does not change what it does.
 
-\begin{figure}[H]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=\linewidth]{fig/app_probe_score.pdf}
 \caption{Linear-probe accuracy on each pixel policy's last feature vector (orders, pots, held items, soups still
