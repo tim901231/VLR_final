@@ -82,8 +82,7 @@ end of BC: 0.83, 0.71, 0.67). Still, most of the representation is kept and the
 readable state does not grow: RL reshapes what the compact representation focuses on, but does not turn it back into
 the full state.
 
-\noindent\textbf{More seeds, random starts and a stress test.} \Cref{sec:appendix} adds three seeds, random
-mid-game starts and ablations. Which soups a policy cooks depends on its demos
-and training settings, not on what its encoder reads: an auxiliary loss that predicts the state improves the probe but
-not the play. And the routine PPO finds is a habit. In stuck situations that normal games never produce, it fills each
-pot with ``its'' ingredient even when the pot holds the other one.
+\noindent\textbf{More seeds and a stress test.} \Cref{sec:appendix} adds three seeds, random mid-game starts
+and ablations. What a policy cooks depends on its demos and training, not on what its encoder reads: an auxiliary
+loss that predicts the state improves the probe but not the play. PPO's routine is also a habit: in stuck situations
+that normal games never produce, it fills each pot with ``its'' ingredient even if the pot holds the other.
