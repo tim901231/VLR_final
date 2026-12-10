@@ -9,16 +9,17 @@ before editing.
 The `/workspace/overcook/...` paths are where the files live on the original GPU box.
 
 ## Hard rules
-- **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-09 (after the
-  new Sec. 8 "Random Starts and Recovery" with its full-width Fig. 6) the main text is **about 28 lines over**: the end of
-  Sec. 9 is on page 6, but most of the conclusion (from its second sentence on), Limitations and Future work run onto
-  page 7 before the references (about 15 lines over before Sec. 8 was split out, 11 before the policy-team edits of that
-  day). The overflow still needs a cut. Every teammate addition must come with an equal cut. Candidates, in order:
-  shorten the intro findings list, the DINOv3 paragraph in Sec. 5, the Setup paragraph in Sec. 6, the last sentences of
-  "How PPO beats its teacher" in Sec. 9 (they repeat Sec. 7), or move "The win holds, the recipe does not" (Sec. 8) to
-  the appendix. Both full-width figures, `fig/qual.pdf` (Fig. 4, defined at the top of `sec/7_rush.tex`) and
-  `fig/recovery_combined.pdf` (Fig. 6, top of `sec/7b_recovery.tex`), land at the top of page 6. If they float past the
-  references, move their definitions earlier.
+- **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-09 (after
+  Secs. 6-8 were reorganised and Sec. 8 "Can the Policy Get Unstuck?" got its full-width Fig. 6) the main text is
+  **about 40 lines over**: the last lines of Sec. 9 and the whole conclusion run onto page 7 before the references
+  (about 15 lines over before Sec. 8 was split out, 11 before the policy-team edits of that day). The overflow still
+  needs a cut. Every teammate addition must come with an equal cut. Candidates, in order: shorten the intro findings
+  list, the DINOv3 paragraph in Sec. 5, the Setup paragraph in Sec. 6, the last sentences of "How PPO beats its
+  teacher" in Sec. 9 (they repeat Sec. 7), or move "Recipes" (Sec. 7) to the appendix. Both full-width figures,
+  `fig/qual.pdf` (Fig. 4, defined at the top of `sec/7_rush.tex`) and `fig/recovery_combined.pdf` (Fig. 6, top of
+  `sec/7b_recovery.tex`), land at the top of page 6. If they float past the references, move their definitions earlier.
+- **Paragraph titles** are short topic labels ("Setup.", "Order probe.", "Score.", "Jam test."); the claim goes in the
+  paragraph's first sentence, not in the title.
 - **Few numbers in the text.** Numbers live in tables and figures. In the text, say it in words ("more than three times
   higher", "about a quarter") and keep only the one or two numbers that carry the claim.
 - **Writing style: plain student writing.** Use short sentences, everyday words, and no fancy vocabulary ("utilise",
@@ -40,10 +41,10 @@ Agents given the game state cook well, but a VLM that sees only the screen score
    the best rule's routine on its own (one pot per recipe, Sec. 9). Starting BC from the best rule gives a better start but
    the same end. PPO on the true state ends exactly at the best rule (735), so that rule is near the ceiling; pixel PPO
    reaches 724 with argmax actions. PPO trades features (held item up, counter item down) but never recovers the full state (Sec. 7).
-   Over three seeds with random starts (Sec. 8, App. D) every demo-trained policy ties the best rule, but what it cooks is
+   Over three seeds with random starts (Sec. 7, App. D) every demo-trained policy ties the best rule, but what it cooks is
    fragile (64 px or harsher settings: tomato only, though the encoder reads as well), and the routine is a habit: from
-   stuck states it fills each pot with "its" ingredient even when the pot holds the other one; swapping the boxes in
-   training only makes it "use the nearest box".
+   stuck states (the jam test, Sec. 8) it fills each pot with "its" ingredient even when the pot holds the other one;
+   swapping the boxes in training only makes it "use the nearest box".
 
 ## Files
 ```
@@ -53,8 +54,9 @@ sec/0_abstract.tex  sec/1_intro.tex  sec/2_related.tex  sec/3_env.tex
 sec/4_state.tex     Q1: reading the state, camera table
 sec/5_policy.tex    Q2: policy comparison table, probe-over-training curve, per-attribute probe
 sec/6_orders.tex    orders: probe on the policy's last feature vector, ticket test
-sec/7_rush.tex      rush hour: can RL beat the teacher, and does that change the encoder (also holds the fig/qual figure*)
-sec/7b_recovery.tex random starts and recovery: win over seeds, fragile recipe, jam test, the habit (Fig. 6 recovery_combined)
+sec/7_rush.tex      Sec. 7, rush hour: setting, training (random starts defined here), score over seeds, features,
+                    recipes (also holds the fig/qual figure*)
+sec/7b_recovery.tex Sec. 8, "Can the Policy Get Unstuck?": jam test, random starts, wrong ingredients (Fig. 6)
 sec/8_qual.tex      Sec. 9, qualitative results: probe readout, occlusion maps, pot timeline (Fig. qual)
 sec/9_conclusion.tex  Sec. 10 (file names keep the old numbers)
 sec/A_rush_ablations.tex  appendix after the references (does not count toward the 6 pages): A game settings and kitchen

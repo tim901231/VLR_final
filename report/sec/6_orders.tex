@@ -27,13 +27,13 @@ order-aware expert (teacher) & 462.9 & 0.0 \\
 \label{tab:orders}
 \end{table}
 
-\noindent\textbf{The policy keeps the next orders, but not the timer.} After BC a linear probe reads the recipe of the
-oldest ticket almost perfectly, and after PPO perfectly; the second ticket is kept too. The time left is barely kept,
-which fits a policy that serves orders one by one and has no reason to hurry. The untrained network already passes the
+\noindent\textbf{Order probe.} The policy keeps the next orders, but not their timers. After BC a linear probe reads
+the recipe of the oldest ticket almost perfectly, and after PPO perfectly; the second ticket is kept too. The time left
+is barely kept, which fits a policy that serves orders one by one and has no reason to hurry. The untrained network already passes the
 tickets through, since they are on the screen; early BC removes them and learns them back once the orders matter for
 the actions: information is kept when it is useful.
 
-\noindent\textbf{The policy acts on the tickets.} A probe only shows that the information is there. To check that the
+\noindent\textbf{Ticket test.} A probe only shows that the information is there. To check that the
 policy uses it, we replay the same games with tickets from another random order queue, while the game still scores
 the real orders. With these fake tickets the policy serves ten times more soups that nobody ordered and loses about a
 quarter of its score; with no tickets it waits for orders it cannot see and loses more than half

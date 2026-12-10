@@ -17,7 +17,7 @@ agent need to learn to cook?
    changes the encoder only by trading details. PPO on the true state ends exactly at the best rule (735 vs 734), so
    that rule is near the ceiling of this kitchen; pixel PPO gets within 2% with argmax actions (724). (Secs. 7 and 9)
 4. **How solid is what it learns?** With random starts the win holds over seeds, but what it cooks is fragile, and
-   the way out of a jammed kitchen is a habit (each pot filled from the box on its side). (Sec. 8)
+   the way out of a jammed kitchen is a habit (each pot filled from the box on its side). (Secs. 7–8)
 
 ## Layout
 ```
