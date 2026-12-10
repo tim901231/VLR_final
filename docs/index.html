@@ -38,6 +38,9 @@
     well as one given the true state, but its encoder keeps only what it acts on: chefs, pots, soups and the orders.</li>
     <li><b>RL can go beyond its teacher.</b> In a busy "rush hour" restaurant, PPO from pixels beats the scripted
     teacher it imitated and finds the same routine as the best rule we could write by hand.</li>
+    <li><b>But what it learns is a habit.</b> Started from random mid-game states, PPO also learns to get out of a
+    jammed kitchen, but it fills each pot from the box next to it, whatever the pot already holds. Which soups it
+    cooks is fragile too. The game score shows neither.</li>
   </ul>
 </section>
 
@@ -111,6 +114,14 @@
   <p>Can anything beat that rule? A PPO policy given the exact game state ends at the same score, so in this small
   kitchen the best rule is already about as good as it gets. The difference is what each one needs: the rule reads
   the exact state and was designed by hand, while our policy gets there from pixels and a weak teacher.</p>
+
+  <h3>Every seed passes its teacher</h3>
+  <p>We trained each kind of policy three times with different seeds (with random starts, see below). From the true
+  state and from 224&nbsp;px frames, every seed passes the teacher early in PPO and ends near the best rule. From
+  64&nbsp;px frames, PPO stalls below the teacher.</p>
+  <div class="viz" data-chart="curves"></div>
+  <p class="cap">Score of training games during PPO. Line: mean of three seeds; band: lowest to highest seed. The
+  teacher and the best rule are scored on our 20 test games. Hover for the values.</p>
 </section>
 
 <section>
@@ -131,6 +142,69 @@
 </section>
 
 <section>
+  <h2>Which soups does it cook?</h2>
+  <p>Tomato soup pays three times more than onion soup, but the best score needs both: one pot per recipe. Small
+  changes in training make PPO drop onion soup completely. At 64&nbsp;px, or at 224&nbsp;px with a bigger penalty for
+  soups nobody ordered or more random starts, every seed ends up cooking tomato soup only. Linear probes show that
+  these policies read the kitchen as well as the ones that cook both, and an extra loss that makes the encoder read
+  the state far better does not help. Training, not seeing, decides what it cooks.</p>
+  <video class="wide" src="assets/videos/px224_vs_px64.mp4" poster="assets/images/poster_px224_vs_px64.jpg"
+    autoplay muted loop playsinline controls></video>
+  <p class="cap">One test game, played by a 224&nbsp;px policy (left) and a 64&nbsp;px policy (right), each next to
+  the frame it actually sees. The 64&nbsp;px policy never cooks onion soup, so the onion orders run out.</p>
+  <div class="viz" data-chart="seeds"></div>
+  <p class="cap">Final score of every trained seed (mean of 20 test games). Harsher training: &minus;60 per soup nobody
+  ordered, or more random starts. Hover a dot for its soups.</p>
+
+  <p>The teacher's games matter as well. Without them, PPO from the true state never delivers a soup when every game
+  starts from an empty kitchen. With random starts it learns to cook, but every seed settles on tomato soup only and
+  stays far below the best rule.</p>
+  <video class="wide" src="assets/videos/demos_vs_scratch.mp4" poster="assets/images/poster_demos_vs_scratch.jpg"
+    autoplay muted loop playsinline controls></video>
+  <p class="cap">One test game, true state. Left: BC on the teacher's games, then PPO. Middle: PPO without demos,
+  with random starts. Right: PPO without demos, every game starting from an empty kitchen.</p>
+</section>
+
+<section>
+  <h2>Can the policy get unstuck?</h2>
+  <p>Normal training games always start from an empty kitchen, so the policy only sees the states its own play leads
+  to. With <b>random starts</b> (the idea of OmniReset), three in four training games instead start from a random
+  mid-game state with 100 steps left.</p>
+  <figure class="wide">
+    <img src="assets/images/random_starts.jpg" alt="Four random mid-game starts of the rush-hour kitchen">
+    <figcaption>Four random starts: what the chefs hold, what is in the pots and on the counters is drawn at
+    random.</figcaption>
+  </figure>
+  <p>Normal games almost never jam the kitchen, so we build jams and start games from them: both chefs hold a plate
+  while a pot lacks one ingredient, or both hold an ingredient while a finished soup waits. To get out, a chef has to
+  put down what it holds.</p>
+  <video class="wide" src="assets/videos/jam_test.mp4" poster="assets/images/poster_jam_test.jpg"
+    autoplay muted loop playsinline controls></video>
+  <p class="cap">The same jam for three policies (true state, 13M PPO steps). Left: trained without random starts,
+  nobody puts a plate down. Middle: trained with them, a chef puts its plate down and fills the pot. Right: the same
+  policy when the pot holds tomatoes. It adds onion, as always, and spoils the soup.</p>
+  <div class="viz" data-chart="jam"></div>
+  <p class="cap">The jam test: share of 40 cases per situation, per kind of training (true state unless marked
+  224&nbsp;px). Hover a bar for its value.</p>
+  <p>Without random starts PPO almost never gets out, even after 13M steps. With them it learns the way out, but
+  slowly. And the way out is a habit: the policy fills each pot from the box on its side, so it spoils almost every
+  pot that holds the other ingredient. Swapping the onion and tomato boxes in half of the training games only turns
+  this into "use the nearest box". All of these policies score the same in normal games, so the score cannot show
+  any of this.</p>
+</section>
+
+<section>
+  <h2>One policy for six kitchens</h2>
+  <p>We also trained one 224&nbsp;px policy for all six kitchens at once: the five classic Overcooked-AI layouts and
+  rush hour. It learns from a planner's games in every kitchen, then from 6M steps of PPO across them. It matches or
+  beats the best scripted cook in four of the five classic kitchens, by a lot in the two that need the most
+  teamwork, but falls behind in counter circuit. In rush hour it again cooks tomato soup only.</p>
+  <video class="wide" src="assets/videos/six_kitchens.mp4" poster="assets/images/poster_six_kitchens.jpg"
+    autoplay muted loop playsinline controls></video>
+  <p class="cap">One policy with the same weights in all six kitchens, from 224&nbsp;px follow-camera frames.</p>
+</section>
+
+<section>
   <h2>Citation</h2>
 <pre class="bib">@misc{letHimCook2026,
   title  = {Let Him Cook: Is the Vision Agent Ready to Cook?},
@@ -143,5 +217,7 @@
 </main>
 
 <footer>Built on <a href="https://github.com/HumanCompatibleAI/overcooked_ai">Overcooked-AI</a>.</footer>
+<script src="assets/data/charts.js"></script>
+<script src="assets/charts.js"></script>
 </body>
 </html>

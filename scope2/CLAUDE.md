@@ -80,6 +80,7 @@ Rush-hour rule flags (all rush runs): `--order-interval 15 --order-patience 60 -
 | `make_rush_omni_figs.py` | paper figures from the rush-hour seeds / recovery results: `rush_combined` (Fig. 4), appendix `app_probe_score`, `app_swap`, `app_tasks` (every task vs its best scripted cook), `app_onion`; paths are relative to the repo |
 | `make_stuck_strip.py` | real recovery-test cases rendered as annotated frames. `render` (needs the rush_omni checkpoints) caches them; `combined` draws Fig. 6 `recovery_combined` (Sec. 8: jam-test chart from `recovery.json`/`swap.json` + three frames); `draw --long` draws the appendix strip (`draw` alone redraws the old, unused `stuck_strip`) |
 | `make_app_figs.py` | appendix kitchen maps and random-start examples (`render` with the project venv, then `draw`) |
+| `make_web_data.py` | data for the project page's interactive charts (`docs/assets/data/charts.js`): training curves, score per seed, jam test |
 | `make_qual_figs.py` | Fig. qual (`combined`) + the Sec. 9 numbers (`readout`, `timeline`) |
 | `make_teaser.py` | Fig. 1 |
 | `make_web_videos.py`, `make_rl_videos.py`, `make_render_compare.py` | videos for the project page |

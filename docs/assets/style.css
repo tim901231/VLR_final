@@ -41,3 +41,37 @@ figcaption, .cap { color: var(--ink2); font-size: 0.92rem; margin-top: 8px; text
 a { color: var(--accent); }
 footer { text-align: center; color: var(--ink2); font-size: 0.85rem; padding: 24px 0 40px; border-top: 1px solid var(--line); }
 @media (max-width: 600px) { .hero h1 { font-size: 1.6rem; } body { font-size: 16px; } }
+h3 { font-size: 1.12rem; margin: 22px 0 8px; }
+
+/* interactive charts (assets/charts.js) */
+.viz { margin: 18px 0 4px; }
+.viz-plot { position: relative; width: 100%; }
+.viz-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.viz-svg text { font-family: inherit; }
+.viz-tick, .viz-axis-title { fill: var(--ink2); font-size: 12px; }
+.viz-label { fill: var(--ink); font-size: 13px; }
+.viz-value { fill: var(--ink2); font-size: 11px; }
+.viz-ref { fill: var(--ink2); font-size: 12px; }
+.viz-mark { outline: none; cursor: default; }
+.viz-mark:hover .viz-dot, .viz-mark:focus .viz-dot { stroke: var(--ink); }
+.viz-mark:hover .viz-bar, .viz-mark:focus .viz-bar { filter: brightness(1.12); }
+.viz-mark:focus-visible .viz-dot, .viz-mark:focus-visible .viz-bar { stroke: var(--ink); stroke-width: 2px; }
+.viz-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.88rem; color: var(--ink); margin-bottom: 6px; }
+.viz-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.viz-key-line { display: inline-block; width: 16px; height: 2px; border-radius: 1px; }
+.viz-key-box { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
+.viz-key-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; }
+.viz-tip {
+  position: absolute; z-index: 5; pointer-events: none; background: #fff; border: 1px solid var(--line);
+  border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); padding: 6px 10px; font-size: 13px;
+  line-height: 1.45; white-space: nowrap;
+}
+.viz-tip-title { color: var(--ink2); margin-bottom: 2px; }
+.viz-tip-row { display: flex; align-items: center; gap: 7px; }
+.viz-tip-row b { color: var(--ink); font-weight: 650; }
+.viz-tip-label { color: var(--ink2); }
+.viz-table { margin: 6px 0 0; font-size: 0.88rem; }
+.viz-table summary { cursor: pointer; color: var(--ink2); }
+.viz-table table { border-collapse: collapse; margin-top: 8px; width: 100%; }
+.viz-table th, .viz-table td { text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--line); }
+.viz-table th { color: var(--ink2); font-weight: 600; }
