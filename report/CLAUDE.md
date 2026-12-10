@@ -9,13 +9,17 @@ before editing.
 The `/workspace/overcook/...` paths are where the files live on the original GPU box.
 
 ## Hard rules
-- **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-09 (after
-  LucyTuan's shorter Sec. 3, which made main fit 6 pages, was merged with the Secs. 6-8 reorganisation and the new
-  Sec. 8 "Can the Policy Get Unstuck?" with its full-width Fig. 6) the main text is **about 15 lines over**: the end
-  of the conclusion's first paragraph, Limitations and Future work run onto page 7 before the references. The
-  overflow still needs a cut. Every teammate addition must come with an equal cut. Candidates, in order: shorten the
-  intro findings list, the DINOv3 paragraph in Sec. 5, the Setup paragraph in Sec. 6, the last sentences of "How PPO
-  beats its teacher" in Sec. 9 (they repeat Sec. 7), or move "Recipes" (Sec. 7) to the appendix.
+- **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-10 the main
+  text fits 6 pages: the conclusion ends on page 6, after the team on Overleaf commented out "Who did what" (Sec. 1)
+  and shrank Fig. 5 (`qual.pdf`) to 0.94 of the text width. The Acknowledgements (`sec/10_ack.tex`, the AI-use
+  disclosure) then take the top of page 7, before the references; if acknowledgements count toward the limit, that
+  is about 13 lines over. Every addition must come with an equal cut. Candidates: shorten the intro findings list,
+  the DINOv3 paragraph in Sec. 5, the Setup paragraph in Sec. 6, the last sentences of "How PPO beats its teacher"
+  in Sec. 9 (they repeat Sec. 7), or move "Recipes" (Sec. 7) to the appendix.
+- **Appendix is commented out** (team decision on Overleaf, 2026-12-10: `\appendix` and
+  `\input{sec/A_rush_ablations}` in `main.tex`). Four main-text references still point into it and print "??":
+  `sec:app_settings` (Sec. 3), `fig:naturecnn` (Sec. 5), `sec:appendix` (Sec. 7 "Training", Sec. 8 "Jam test").
+  Either reword them or put the appendix back.
   Float layout: Table 5 with Fig. 4 (`rush_combined`, inside the table float) lands on page 5 next to Sec. 7; both
   full-width figures, `fig/qual.pdf` (Fig. 5) and `fig/recovery_combined.pdf` (Fig. 6), are defined at the top of
   `sec/7b_recovery.tex` so that they land at the top of page 6 next to Sec. 9. If Sec. 7 or 8 moves by a column, check
@@ -62,7 +66,8 @@ sec/7b_recovery.tex Sec. 8, "Can the Policy Get Unstuck?": jam test, random star
                     also holds the fig/qual figure* (Fig. 5, used by Secs. 7 and 9) so that it lands on page 6
 sec/8_qual.tex      Sec. 9, qualitative results: probe readout, occlusion maps, pot timeline (Fig. qual)
 sec/9_conclusion.tex  Sec. 10 (file names keep the old numbers)
-sec/A_rush_ablations.tex  appendix after the references (does not count toward the 6 pages): A game settings and kitchen
+sec/10_ack.tex      Acknowledgements (unnumbered, before the references): use of AI tools
+sec/A_rush_ablations.tex  appendix after the references (does not count toward the 6 pages; currently commented out in main.tex): A game settings and kitchen
                     maps, B performance on every task, C PPO without BC (Nature CNN), D rush hour with 3 seeds, random
                     starts (OmniReset), ablations, recovery test, box swap. Uses \usepackage{float} ([H]) and \raggedbottom
 fig/                figures (see provenance below)
@@ -81,7 +86,7 @@ for p in 1 2 3 4 5 6 7; do pdftotext -f $p -l $p main.pdf - | grep -q "^Referenc
 | Where | What | Owner |
 |---|---|---|
 | Fig. 2 `fig/motivation_teammates.png` + Sec. 1 | VLM baseline: check numbers, explain the `*` on IPPO 273, give the model / prompt / number of episodes | VLM team |
-| Sec. 10 | limitations / future work for the VLM and demo parts | team |
+| Sec. 10 | limitations / future work for the web-demo part (the `\TODO` is commented out since 2026-12-10, the text is still not written) | team |
 
 **Open question for the team:** slide 11 says the teammates' pixel PPO uses a **Nature CNN**, but the team policy code
 (`VLR_final/src/overcooked_rl/models.py`) also has IMPALA. State which one each result uses.
