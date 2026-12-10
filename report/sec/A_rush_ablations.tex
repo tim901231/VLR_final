@@ -63,6 +63,7 @@ BC + PPO, random starts & 3 & 734.8 & 8.3 & 3/3 \\
 \midrule
 \multicolumn{5}{@{}l}{\emph{224\,px frames, BC + PPO with random starts}} \\
 normal settings & 3 & 719.9 & 8.1 & 3/3 \\
+\quad + swapped boxes$^\ddagger$, 3M & 1 & 707.9 & 7.8 & 1/1 \\
 $-$60 per unordered soup & 3 & 516.0 & 0 & 0/3 \\
 stronger random starts & 3 & 509.4 & 0 & 0/3 \\
 both & 3 & 451.2 & 0 & 0/3 \\
@@ -88,8 +89,8 @@ rules (an unordered soup costs 10), whatever the policy was trained with. Onion:
 seeds that cook both soups. $^\dagger$Improved or one-recipe random starts, $-$30 per expired order, a reward for
 putting an ordered ingredient in a pot, one order at a time first, or an auxiliary state loss. Each of these runs
 cooks only tomato or only onion soup, and so do three fine-tunes of a tomato-only run with three of the changes.
-$^\ddagger$Half of the training games swap the onion and tomato boxes; scored in the normal kitchen (730.4 in the
-swapped one). The scripted cooks are re-scored here with our code on the same 20 games; \cref{tab:rush} lists 734
+$^\ddagger$Half of the training games swap the onion and tomato boxes; scored in the normal kitchen (in the swapped
+one: 730.4 for the true state, 692.6 at 224\,px). The scripted cooks are re-scored here with our code on the same 20 games; \cref{tab:rush} lists 734
 and 514 from the original evaluation, a gap well inside the game-to-game spread.}
 \label{tab:ablate}
 \end{table}
@@ -148,6 +149,8 @@ swap, 13M, swapped kitchen & 3 & 18--20 & 0 / 18--20 & 35--37 \\
 \midrule
 \multicolumn{5}{@{}l}{\emph{224\,px frames, BC + PPO}} \\
 random starts, 1.5M & 3 & 20 & 0 / 19--20 & 22--28 \\
+swap, 3M, normal kitchen & 1 & 20 & 0 / 20 & 26 \\
+swap, 3M, swapped kitchen & 1 & 20 & 7 / 10 & 32 \\
 \bottomrule
 \end{tabular}
 \caption{Recovery test, 40 cases per situation, sampled actions. Plates: both chefs hold a plate and a pot lacks one
@@ -186,12 +189,16 @@ only on the normal kitchen score near zero or below when the boxes are swapped, 
 swap-trained policies score about as well in both kitchens as normal training does in one (\cref{fig:swap}), and
 after 13M steps they get out of the plates case in both kitchens (\cref{tab:recovery}). But they still spoil almost
 every pot that holds the other ingredient. Swapping the boxes turns ``onion on the left'' into ``use the nearest
-box''. It does not make the policy read the pot.
+box''. It does not make the policy read the pot. One 224\,px seed trained the same way for 3M steps behaves alike: it
+scores about 700 in both kitchens and spoils every pot that holds the other ingredient in the normal kitchen. In the
+swapped kitchen it fills 7 of 20 such pots correctly, but all of them are left pots holding onion, where its old
+``onion on the left'' habit happens to be right.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{fig/app_swap.pdf}
 \caption{Score in the normal kitchen and in the kitchen with the onion and tomato boxes swapped (20 games each).
-Normal training breaks down when the boxes move; swap training plays both kitchens about as well as the best rule.}
+Normal training breaks down when the boxes move; swap training plays both kitchens about as well as the best rule
+(the 224\,px swap run is one seed, 1.5M and 3M steps).}
 \label{fig:swap}
 \end{figure}
