@@ -7,10 +7,10 @@ memorises the screen instead. Second, a policy does not need the full state and 
 encoder into a compact representation that keeps what decides the next action: chef positions, pot status and the
 next order, even when training starts from a full state reader. RL then improves play a lot while barely changing
 this representation. To go beyond its teacher, it finds a better routine and trades details rather than recovering
-the full state. For vision agents, predicting the full game state, a common auxiliary task, may not be needed;
+the full state. For vision agents, predicting the full game state, a common auxiliary task, may not be needed (\cref{sec:appendix});
 varied views and a signal about which details matter seem more important.
 
-\noindent\textbf{Limitations.} Most policy results come from one kitchen and one seed per run. Our probes are linear,
+\noindent\textbf{Limitations.} Most policy results come from one kitchen and, outside \cref{sec:appendix}, one seed per run. Our probes are linear,
 so information stored in a non-linear way looks ``dropped''. Unseen kitchens are still hard to read without known tile positions.
 
 \noindent\textbf{Future work.} Even in rush hour, a simple hand-written rule reached the best score, so in a small,

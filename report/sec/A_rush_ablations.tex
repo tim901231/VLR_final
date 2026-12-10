@@ -1,0 +1,150 @@
+\section{Rush Hour: More Seeds, Random Starts and Ablations}
+\label{sec:appendix}
+
+The rush-hour runs in \cref{sec:rush} use one seed and always start from the empty kitchen. Here we rerun them with
+three seeds, add random mid-game starts, change one training setting at a time, and test whether the routine PPO finds
+still works in situations that normal games do not produce. Every policy is scored on the same 20 games as
+\cref{tab:rush}, with the normal rush-hour rules.
+
+\subsection{Policy setup}
+
+\noindent\textbf{Inputs and networks.} A policy sees either the true state or one follow-camera frame per chef. The
+true state is given as 38 planes over the 9$\times$5 grid (26 for the kitchen and 12 for the four open orders) and is
+read by a small three-layer CNN. Frames are 224$\times$224 or 64$\times$64 and are read by the policy CNN of
+\cref{sec:policy}, trained from random weights. One network controls both chefs.
+
+\noindent\textbf{Training.} We train BC on the same 100 teacher games as \cref{sec:rush}, then PPO with the game score
+as the only reward. Each PPO update plays 32 games in parallel for 200 steps. The first 5 updates train only the value
+head, so that a random value estimate does not push the BC policy around. True-state runs train for 3M steps and image
+runs for 1.5M, with a learning rate of $10^{-4}$ and an entropy bonus of 0.003. The ``13M'' runs continue a 3M run for
+10M more steps.
+
+\noindent\textbf{Random starts.} In three out of four training games, play starts from a random mid-game state with
+100 steps left. Each chef stands on a random cell and holds nothing, an ingredient, a plate or a soup. Each pot is
+empty, holds one or two items of one kind, is cooking, or holds a finished soup. A few counters hold items, and the
+order queue is run forward to the start time. The \emph{original} version, used in our first runs, starts half the
+games this way, plays them to full length and never puts cooking or finished soups in the pots. The \emph{stronger}
+version starts 9 in 10 games this way and puts items on a quarter of the counters. Test games always start from the
+empty kitchen.
+
+\subsection{Ablations}
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Training & Seeds & Score & Onion & Both \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{True state}} \\
+PPO only, normal starts & 1 & $-$230 & 0 & 0/1 \\
+PPO only, original random starts & 3 & 562.3 & 0 & 0/3 \\
+PPO only, random starts + one change$^\dagger$ & 12 & 73--579 & -- & 0/12 \\
+BC + PPO, normal starts & 3 & 724.0 & 8.1 & 3/3 \\
+BC + PPO, random starts & 3 & 734.8 & 8.3 & 3/3 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{224\,px frames, BC + PPO with random starts}} \\
+normal settings & 3 & 719.9 & 8.1 & 3/3 \\
+$-$60 per unordered soup & 3 & 516.0 & 0 & 0/3 \\
+stronger random starts & 3 & 509.4 & 0 & 0/3 \\
+both & 3 & 451.2 & 0 & 0/3 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{64\,px frames, BC + PPO with random starts}} \\
+normal settings & 3 & 414.1 & 0 & 0/3 \\
+no penalty for unordered soups & 3 & 653.6 & 6.8 & 3/3 \\
+$-$30 per unordered soup & 3 & 509.3 & 3.0 & 2/3 \\
+$-$60 per unordered soup & 3 & 474.8 & 0.0 & 0/3 \\
+stronger random starts & 3 & 549.9 & 2.6 & 1/3 \\
+$-$60 and stronger random starts & 3 & 439.1 & 0 & 0/3 \\
+auxiliary state loss & 1 & 412.6 & 0.1 & 0/1 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Pixels, PPO only (64 or 224\,px)}} \\
+original random starts & 1+1 & $-$230 & 0 & 0/2 \\
+\midrule
+\multicolumn{2}{@{}l}{best scripted rule} & 726.0 & 8.2 & \\
+\multicolumn{2}{@{}l}{teacher (oldest order first)} & 504.4 & 6.4 & \\
+\bottomrule
+\end{tabular}
+\caption{Ablations in rush hour. Score: mean over seeds of the mean over the 20 test games, all under the normal
+rules (an unordered soup costs 10), whatever the policy was trained with. Onion: onion soups served per game. Both:
+seeds that cook both soups. $^\dagger$Improved or one-recipe random starts, $-$30 per expired order, a reward for
+putting an ordered ingredient in a pot, one order at a time first, or an auxiliary state loss. Each of these runs
+cooks only tomato or only onion soup, and so do three fine-tunes of a tomato-only run with three of the changes.}
+\label{tab:ablate}
+\end{table}
+
+\Cref{tab:ablate} changes one thing at a time. Three results stand out.
+
+\noindent\textbf{Demos decide which soups get cooked.} Without demos, PPO from pixels never serves a soup. From the
+true state it needs random starts, and then it always settles on one recipe: all 15 such runs cook only tomato or
+only onion soup, whatever we change. With demos, every true-state seed keeps both soups and scores about as well as
+the best rule.
+
+\noindent\textbf{Pixel policies sit close to a tipping point.} With the same recipe, the 224\,px policy keeps both
+soups in all three seeds and matches the true state, but the 64\,px policy keeps only tomato soup. Small changes move
+the tipping point. Removing the penalty for soups nobody ordered brings onion soup back at 64\,px, while a harsher
+penalty or more random starts makes every 224\,px seed drop it. A tomato-only policy still scores well because tomato
+soup pays three times as much, so its expired onion orders cost little.
+
+\noindent\textbf{Reading the state is not the problem.} We probe the last feature vector of each pixel policy, as in
+\cref{sec:orders}, for the order tickets, the pots, what each chef holds and which soups are still needed. The
+tomato-only 224\,px policies read all of this as well as the ones that cook both soups (mean probe accuracy 0.74--0.78
+against 0.75--0.78). An auxiliary loss that predicts these labels from the policy's features raises the 64\,px probe
+from about 0.62 to 0.90, but the policy still cooks only tomato soup. This fits \cref{sec:policy}: what a policy keeps
+follows what it does, and reading more does not change what it does.
+
+\subsection{Recovery test}
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{Plates (of 20)} & Soup \\
+\cmidrule(lr){3-4}
+Policy & Seeds & usual & other: right / spoiled & (of 40) \\
+\midrule
+best scripted rule & -- & 20 & 20 / 0 & 40 \\
+BC only, true state & -- & 0 & 0 / 0 & 2 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{True state, BC + PPO}} \\
+normal starts, 3M & 3 & 0--1 & 0 / 0--2 & 7 \\
+normal starts, 13M & 1 & 1 & 0 / 1 & 6 \\
+original random starts, 3M & 1 & 9 & 2 / 10 & 5 \\
+random starts, 3M & 3 & 0--4 & 0--1 / 1--10 & 16--18 \\
+random starts, 13M & 1 & 20 & 0 / 19 & 32 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{224\,px frames, BC + PPO}} \\
+random starts, 1.5M & 3 & 20 & 0 / 19--20 & 22--28 \\
+\bottomrule
+\end{tabular}
+\caption{Recovery test, 40 cases per situation, sampled actions. Plates: both chefs hold a plate and a pot lacks one
+ingredient; ``usual'' means the pot holds the ingredient of the box on its side, ``other'' the other one. Columns count
+cases where the pot was filled with the right ingredient, or spoiled with the wrong one. Soup: a finished soup is
+waiting while both chefs hold an ingredient; cases where it was taken out. Ranges are over seeds.}
+\label{tab:recovery}
+\end{table}
+
+\noindent\textbf{Setup.} We start games from hand-made stuck situations with 100 steps left, 40 cases each, with
+random chef cells and an open order that wants the pot's soup. In the \emph{plates} case, both chefs hold a plate and
+one pot has two of its three ingredients. The way out is to put a plate down, fetch the last ingredient and fill the
+pot. In half of these cases the pot holds its usual ingredient (the one from the box on its side), in the other half
+the other ingredient. In the \emph{finished soup} case, both chefs hold an ingredient and a soup is ready. The way out
+is to put the ingredient down, fetch a plate and take the soup. Actions are sampled, and every policy plays the same
+cases.
+
+\noindent\textbf{Random starts teach the way out, slowly.} Without random starts, PPO almost never gets out of the
+plates case, even after 13M steps: both chefs still hold their plates at the end of 90--95\% of the cases
+(\cref{tab:recovery}). With random starts, true-state policies get out of the finished-soup case after 3M steps, but
+out of the plates case only after 13M. The 224\,px policies already get out after 1.5M steps. Random starts also teach
+only what they contain: the original version, which has no finished soups, teaches the plates case but not the
+finished-soup case.
+
+\noindent\textbf{The way out is a habit.} The policies that get out fill the left pot with onion and the right pot with
+tomato, whatever the pot already holds, so they spoil almost every pot that holds the other ingredient. This is the
+one-pot-per-recipe routine of \cref{sec:qual}, applied blindly. BC reads the pot better: with only one chef holding a
+plate, it fills a pot that holds the other ingredient correctly in 15 of 20 cases, PPO from normal starts in 2. Normal
+games almost never create these situations (PPO policies spend at most 0.11\% of test steps in them), and all of these
+policies score between 712 and 742, so the score cannot show any of this.
+
+\noindent\textbf{Swapping the boxes.} \TODO{crate-swap result: half the training games swap the onion and tomato boxes.}

@@ -47,6 +47,8 @@ sec/6_orders.tex    orders: probe on the policy's last feature vector, ticket te
 sec/7_rush.tex      rush hour: can RL beat the teacher, and does that change the encoder (also holds the fig/qual figure*)
 sec/8_qual.tex      qualitative results: probe readout, occlusion maps, pot timeline (Fig. qual)
 sec/9_conclusion.tex
+sec/A_rush_ablations.tex  appendix after the references (does not count toward the 6 pages): rush hour with 3 seeds,
+                    random starts (OmniReset), ablation table, recovery test, crate swap
 fig/                figures (see provenance below)
 main.bib            references (check new entries carefully, with real authors/venues only)
 ```
@@ -87,6 +89,13 @@ for p in 1 2 3 4 5 6 7; do pdftotext -f $p -l $p main.pdf - | grep -q "^Referenc
   0.98, policy 0.01; counter soups 0.86 vs 0.85). `timeline` prints pot time (cooking 0.33 teacher vs 0.42 PPO) and
   stay actions (0.19 vs 0.05). PPO cooks 100% of soups in "its" pot vs 68% for the teacher; filling takes 10.5 vs 16
   steps (computed from `fig/qual_cache/rush_games.pkl`).
+- Appendix (rush hour, seeds and random starts): these runs live in the VLR_final repo under `runs/rush_omni/`
+  (the whole `runs/` folder is gitignored, scripts included, so it is only on Pang-Chi's machine; commands in
+  `jobs_*.txt`). The files below are in `runs/rush_omni/report/`, not this folder.
+  Scores (20 games, normal rules): `results.json` from `compile_results.py`. Probes: `probes.json`, `probe_corr.json`
+  (`probe_study.py`). Recovery test: `recovery.json` (`recovery_test.py`, `natural_stuck.py`, `recovery_export.py`).
+  Crate swap: `swap.json` (`swap_eval.py`). These are separate reruns from the same 100 teacher games, so their BC-only
+  numbers differ from the rush table in Sec. 7.
 - Figure scripts: `overcooked_ai/state_probe/make_report_figs.py` (paper-sized figures → `fig/`),
   `make_probe_curve.py`, `make_order_curve.py`, `make_render_compare.py` (slide-sized PNGs in `report/slides/`).
 
