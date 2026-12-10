@@ -9,8 +9,8 @@ before editing.
 The `/workspace/overcook/...` paths are where the files live on the original GPU box.
 
 ## Hard rules
-- **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-09 (after the Sec. 6 ticket-test table) the
-  main text is **about 12 lines over**: the end of the conclusion's first paragraph, Limitations and Future work run
+- **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-09 (after the Sec. 6 ticket-test table and the
+  citations for the policy part) the main text is **about 15 lines over**: the end of the conclusion's first paragraph, Limitations and Future work run
   onto page 7 before the references (about 11 lines over before the policy-team edits of that day). There is no room
   left, and the overflow itself still needs a cut. Every teammate addition must come with an
   equal cut. Candidates, in order: shorten the intro findings list, the DINOv3 paragraph in Sec. 5, the Setup paragraph

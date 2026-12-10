@@ -12,6 +12,11 @@ as the IMPALA network~\cite{espeholt2018impala}, sometimes on procedurally gener
 generalise~\cite{cobbe2020procgen}. Another option is to reuse frozen pretrained encoders~\cite{parisi2022unsurprising}
 such as DINOv2/v3~\cite{oquab2024dinov2,simeoni2025dinov3}. We compare both for reading the state and for acting.
 
+\noindent\textbf{Demonstrations and start states.} RL often starts from behaviour
+cloning~\cite{pomerleau1989alvinn,rajeswaran2018dapg} or from episodes that begin in demonstrated or generated
+states~\cite{peng2018deepmimic,salimans2018montezuma,yin2026omnireset}. Such agents can still learn shortcuts that
+fail outside familiar states~\cite{geirhos2020shortcut,langosco2022goal}.
+
 \noindent\textbf{Probing what networks learn.} Linear probes~\cite{alain2016probes} test what information a
 representation makes easy to read out. Li \etal~\cite{li2023othello} found that a model trained only to predict Othello
 moves builds an internal board state. We apply the same idea to the CNN inside a pixel policy at every stage of

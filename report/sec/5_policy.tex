@@ -4,8 +4,8 @@
 \noindent\textbf{Policy and training.} The policy uses the same CNN as \cref{sec:state} (a 256$\times$28$\times$28
 feature map), followed by a 1$\times$1 conv, pooling and a 256-unit layer that feeds the action and value heads. One
 network controls both chefs on \texttt{soup\_rush}, each from its own follow-camera frame. We first train it with
-behaviour cloning on 100 games of a scripted expert (with some random actions mixed in so that the data covers more
-situations). We then fine-tune it with PPO for 1M steps. PPO alone, without BC, never delivered a soup, so the BC
+behaviour cloning~\cite{pomerleau1989alvinn} on 100 games of a scripted expert (with some random actions mixed in so that the data covers more
+situations). We then fine-tune it with PPO~\cite{schulman2017ppo} for 1M steps. PPO alone, without BC, never delivered a soup, so the BC
 stage is needed.
 
 \noindent\textbf{Probing a policy.} At each saved checkpoint we freeze the policy's CNN and train a \emph{linear}

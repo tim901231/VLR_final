@@ -132,13 +132,15 @@ true state is given as 38 planes over the 9$\times$5 grid (26 for the kitchen an
 read by a small three-layer CNN. Frames are 224$\times$224 or 64$\times$64 and are read by the policy CNN of
 \cref{sec:policy}, trained from random weights. One network controls both chefs.
 
-\noindent\textbf{Training.} We train BC on the same 100 teacher games as \cref{sec:rush}, then PPO with the game score
+\noindent\textbf{Training.} We train BC on the same 100 teacher games as \cref{sec:rush}, then PPO~\cite{schulman2017ppo} with the game score
 as the only reward. Each PPO update plays 32 games in parallel for 200 steps. The first 5 updates train only the value
 head, so that a random value estimate does not push the BC policy around. True-state runs train for 3M steps and image
 runs for 1.5M, with a learning rate of $10^{-4}$ and an entropy bonus of 0.003. The ``13M'' runs continue a 3M run for
 10M more steps.
 
-\noindent\textbf{Random starts.} In three out of four training games, play starts from a random mid-game state with
+\noindent\textbf{Random starts.} We follow OmniReset~\cite{yin2026omnireset}, which resets RL training to many
+generated states; earlier work started episodes from states along demonstrations~\cite{peng2018deepmimic,salimans2018montezuma}.
+In three out of four training games, play starts from a random mid-game state with
 100 steps left. Each chef stands on a random cell and holds nothing, an ingredient, a plate or a soup. Each pot is
 empty, holds one or two items of one kind, is cooking, or holds a finished soup. A few counters hold items, and the
 order queue is run forward to the start time. The \emph{original} version, used in our first runs, starts half the
@@ -223,7 +225,7 @@ soup pays three times as much, so its expired onion orders cost little.
 \noindent\textbf{Reading the state is not the problem.} We probe the last feature vector of each pixel policy, as in
 \cref{sec:orders}, for the order tickets, the pots, what each chef holds and which soups are still needed. The
 tomato-only 224\,px policies read all of this as well as the ones that cook both soups (mean probe accuracy 0.74--0.78
-against 0.75--0.78, \cref{fig:probescore}). An auxiliary loss that predicts these labels from the policy's features raises the 64\,px probe
+against 0.75--0.78, \cref{fig:probescore}). An auxiliary loss~\cite{jaderberg2017unreal} that predicts these labels from the policy's features raises the 64\,px probe
 from about 0.62 to 0.90, but the policy still cooks only tomato soup. This fits \cref{sec:policy}: what a policy keeps
 follows what it does, and reading more does not change what it does.
 
@@ -310,7 +312,8 @@ finished-soup case.
 
 \noindent\textbf{The way out is a habit.} The policies that get out fill the left pot with onion and the right pot with
 tomato, whatever the pot already holds, so they spoil almost every pot that holds the other ingredient. This is the
-one-pot-per-recipe routine of \cref{sec:qual}, applied blindly. BC reads the pot better: with only one chef holding a
+one-pot-per-recipe routine of \cref{sec:qual}, applied blindly: a shortcut~\cite{geirhos2020shortcut} that
+works in every training game, of the kind known as goal misgeneralization~\cite{langosco2022goal}. BC reads the pot better: with only one chef holding a
 plate, it fills a pot that holds the other ingredient correctly in 15 of 20 cases, PPO from normal starts in 2. Normal
 games almost never create these situations (PPO policies spend at most 0.11\% of test steps in them), and all of these
 policies score between 712 and 742, so the score cannot show any of this.
