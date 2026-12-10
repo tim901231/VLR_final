@@ -4,9 +4,10 @@
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{fig/nature_cnn_probe_teammates.png}
-\caption{PPO alone, without BC: a 64\,px Nature CNN~\cite{mnih2015dqn} on \texttt{cramped\_room}, fixed camera,
-with the game score as the only reward. Top: game score. Bottom: linear probe on its features for all state labels
-and for the held item, with the state CNN and raw pixels as references.}
+\caption{PPO alone, without BC: a 64\,px Nature CNN~\cite{mnih2015dqn} on \texttt{cramped\_room}, a small classic
+Overcooked-AI kitchen, with a fixed camera and the game score as the only reward. Top: game score. Bottom: linear probe
+on its features, for all state labels and for the held item alone. The two reference lines are the state CNN of
+\cref{sec:state} (``Scope-2 state CNN'') and a probe on the raw pixels.}
 \label{fig:naturecnn}
 \end{figure}
 
@@ -18,10 +19,16 @@ So PPO adds little readable state even when it trains the encoder from scratch.
 \section{Rush Hour: More Seeds, Random Starts and Ablations}
 \label{sec:appendix}
 
-The rush-hour runs in \cref{sec:rush} use one seed and always start from the empty kitchen. Here we rerun them with
-three seeds, add random mid-game starts, change one training setting at a time, and test whether the routine PPO finds
+\emph{Rush hour} (\cref{sec:rush}) is a busy version of the \texttt{soup\_rush} kitchen. A new order arrives every
+15 steps and waits 60 steps. A tomato soup pays 60 points and an onion soup 20, plus small bonuses for speed and for
+serving the oldest order. An order that runs out costs 10, and so does an \emph{unordered} soup, one that no open
+order asks for. A game lasts 400 steps. The best scripted rule keeps one pot for each recipe: onion in the left pot,
+next to the onion box, and tomato in the right pot, next to the tomato box.
+
+The rush-hour runs in \cref{sec:rush} use one training seed and always start from the empty kitchen. Here we rerun them
+with three seeds, add random mid-game starts, change one training setting at a time, and test whether the routine PPO finds
 still works in situations that normal games do not produce. Every policy is scored on the same 20 games as
-\cref{tab:rush}, with the normal rush-hour rules.
+\cref{tab:rush}, with the normal rush-hour rules. ``3M'' means 3 million PPO steps.
 
 \subsection{Policy setup}
 
@@ -54,9 +61,9 @@ empty kitchen.
 Training & Seeds & Score & Onion & Both \\
 \midrule
 \multicolumn{5}{@{}l}{\emph{True state}} \\
-PPO only, normal starts & 1 & $-$230 & 0 & 0/1 \\
-PPO only, original random starts & 3 & 562.3 & 0 & 0/3 \\
-PPO only, random starts + one change$^\dagger$ & 12 & 73--579 & -- & 0/12 \\
+no demos, normal starts & 1 & $-$230 & 0 & 0/1 \\
+no demos, original random starts & 3 & 562.3 & 0 & 0/3 \\
+no demos, one more change$^\dagger$ & 12 & 73--579 & -- & 0/12 \\
 BC + PPO, normal starts & 3 & 724.0 & 8.1 & 3/3 \\
 BC + PPO, random starts & 3 & 734.8 & 8.3 & 3/3 \\
 \quad + swapped boxes$^\ddagger$, 13M & 3 & 729.5 & 8.5 & 3/3 \\
@@ -86,7 +93,8 @@ original random starts & 1+1 & $-$230 & 0 & 0/2 \\
 \end{tabular}
 \caption{Ablations in rush hour. Score: mean over seeds of the mean over the 20 test games, all under the normal
 rules (an unordered soup costs 10), whatever the policy was trained with. Onion: onion soups served per game. Both:
-seeds that cook both soups. $^\dagger$Improved or one-recipe random starts, $-$30 per expired order, a reward for
+seeds that cook both soups. No demos: PPO only, without BC. Random starts: three in four training games start from a random mid-game state; normal
+starts: every game starts from the empty kitchen. $^\dagger$Improved or one-recipe random starts, $-$30 per expired order, a reward for
 putting an ordered ingredient in a pot, one order at a time first, or an auxiliary state loss. Each of these runs
 cooks only tomato or only onion soup, and so do three fine-tunes of a tomato-only run with three of the changes.
 $^\ddagger$Half of the training games swap the onion and tomato boxes; scored in the normal kitchen (in the swapped
@@ -119,10 +127,19 @@ follows what it does, and reading more does not change what it does.
 \centering
 \includegraphics[width=\linewidth]{fig/app_probe_score.pdf}
 \caption{Linear-probe accuracy on each pixel policy's last feature vector (orders, pots, held items, soups still
-needed) against its score. At 224\,px the tomato-only policies read as well as the two that cook both soups; at
+needed) against its score, one dot per trained policy. At 224\,px the tomato-only policies read as well as the two that cook both soups; at
 64\,px the auxiliary state loss lifts the probe but not the score.}
 \label{fig:probescore}
 \end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig/app_swap.pdf}
+\caption{Score in the normal kitchen and in the kitchen with the onion and tomato boxes swapped (20 games each).
+Normal training breaks down when the boxes move; swap training plays both kitchens about as well as the best rule
+(the 224\,px swap run is one seed, 1.5M and 3M steps).}
+\label{fig:swap}
+\end{figure*}
 
 \subsection{Recovery test}
 
@@ -194,11 +211,3 @@ scores about 700 in both kitchens and spoils every pot that holds the other ingr
 swapped kitchen it fills 7 of 20 such pots correctly, but all of them are left pots holding onion, where its old
 ``onion on the left'' habit happens to be right.
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\linewidth]{fig/app_swap.pdf}
-\caption{Score in the normal kitchen and in the kitchen with the onion and tomato boxes swapped (20 games each).
-Normal training breaks down when the boxes move; swap training plays both kitchens about as well as the best rule
-(the 224\,px swap run is one seed, 1.5M and 3M steps).}
-\label{fig:swap}
-\end{figure}

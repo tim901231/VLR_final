@@ -58,7 +58,7 @@ training. Starting from random weights, the probe score rises steadily during BC
 PPO then raises the game score five times, up to the expert, yet the probe stays flat. The features hardly move:
 after PPO they are still 95\% similar to the end of BC (linear CKA~\cite{kornblith2019similarity}). PPO gets better
 by \emph{using} the features differently, not by seeing more. With PPO alone (a 64\,px Nature
-CNN~\cite{mnih2015dqn} on \texttt{cramped\_room}), the probe rises a little while the score climbs, then stays flat
+CNN~\cite{mnih2015dqn} on the small \texttt{cramped\_room} kitchen), the probe rises a little while the score climbs, then stays flat
 (\cref{fig:naturecnn}).
 
 \begin{figure}[t]

@@ -62,13 +62,13 @@ def probe_score():
             else:
                 ax.scatter(r["fc_all"], r["score"], s=12, facecolors="white", edgecolors=INK2, linewidths=0.7, zorder=3)
             if r["run"] == "X64_bc_aux":
-                ax.annotate("aux. loss", (r["fc_all"], r["score"]), xytext=(-4, 3), textcoords="offset points",
-                            fontsize=5.8, ha="right", color=INK2)
+                ax.annotate("auxiliary state loss", (r["fc_all"], r["score"]), xytext=(2, -7), textcoords="offset points",
+                            fontsize=5.8, ha="right", va="top", color=INK2)
         ax.set_xlim(0.4, 0.95); ax.set_ylim(-260, 800); ax.grid(color=GRID, lw=0.5, zorder=0); clean(ax)
-        ax.set_title(f"{px} px", fontsize=7, color=INK, loc="left", pad=2)
-        ax.set_xlabel("probe accuracy (last layer)")
+        ax.set_title(f"{px} px pixel policies", fontsize=7, color=INK, loc="left", pad=2)
+        ax.set_xlabel("linear-probe accuracy")
     axes[0].set_ylabel("score")
-    axes[0].scatter([], [], s=12, color=BLUE, label="both soups"); axes[0].scatter([], [], s=12, color=GREY, label="tomato only")
+    axes[0].scatter([], [], s=12, color=BLUE, label="cooks both soups"); axes[0].scatter([], [], s=12, color=GREY, label="tomato soup only")
     axes[0].scatter([], [], s=12, facecolors="white", edgecolors=INK2, label="BC only / no demos")
     fig.tight_layout(pad=0.15, w_pad=0.5, rect=(0, 0, 1, 0.9))
     fig.legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=5.8, ncol=3, loc="upper center",
@@ -83,7 +83,8 @@ def swap_scores():
         if r.get("score") is None:
             continue
         g, lab = r["label"].split(", ", 1)
-        rows.setdefault(r["run"], [g.replace(" training", " training:"), lab.replace("true state", "state"), None, None])
+        rows.setdefault(r["run"], [{"Normal": "Trained in the normal kitchen", "Swap": "Trained with the boxes swapped in half the games"}[g.split()[0]],
+                                    lab.replace("M, ", "M steps, ").replace("M", "M steps") if "M, " not in lab else lab.replace("M, ", "M steps, "), None, None])
         rows[r["run"]][2 if r["kitchen"] == "normal" else 3] = r["score"]
     rows = [v for v in rows.values() if v[2] is not None and v[3] is not None]
     groups = list(dict.fromkeys(v[0] for v in rows))
@@ -91,7 +92,7 @@ def swap_scores():
     for g in groups:
         items.append(("head", g, None, None))
         items += [("row", lab, n, s) for gg, lab, n, s in rows if gg == g]
-    fig, ax = plt.subplots(figsize=(3.35, 0.35 + 0.125 * len(items)), dpi=300)
+    fig, ax = plt.subplots(figsize=(6.9, 0.35 + 0.125 * len(items)), dpi=300)
     y = np.arange(len(items))[::-1]
     for yi, (kind, _, n, s) in zip(y, items):
         if kind == "row":
@@ -104,10 +105,10 @@ def swap_scores():
         if kind == "head":
             lab.set_fontweight("bold"); lab.set_color(INK)
     ax.axvline(0, color="#999999", lw=0.5)
-    ax.set_xlim(-250, 800); ax.set_xlabel("score", labelpad=1); ax.grid(axis="x", color=GRID, lw=0.5, zorder=0); clean(ax)
+    ax.set_xlim(-250, 800); ax.set_xlabel("score (20 test games)", labelpad=1); ax.grid(axis="x", color=GRID, lw=0.5, zorder=0); clean(ax)
     ax.tick_params(axis="y", length=0)
-    ax.scatter([], [], s=11, color=GREY, label="normal kitchen"); ax.scatter([], [], s=11, color=BLUE, label="swapped kitchen")
-    ax.legend(frameon=False, fontsize=5.8, loc="lower left", handletextpad=0.1, borderaxespad=0.1)
+    ax.scatter([], [], s=11, color=GREY, label="tested in the normal kitchen"); ax.scatter([], [], s=11, color=BLUE, label="tested with the boxes swapped")
+    ax.legend(frameon=False, fontsize=6.2, loc="lower left", handletextpad=0.1, borderaxespad=0.1)
     fig.tight_layout(pad=0.15)
     save(fig, "app_swap")
 
@@ -158,32 +159,32 @@ def rush_combined():
                       color=BLUE if both else GREY, edgecolors="white", linewidths=0.3, zorder=3)
     c.set_yticks(y); c.set_yticklabels([g for g, _ in groups], fontsize=5.6)
     c.set_ylim(-0.6, len(groups) - 0.4); c.set_xlim(370, 780); c.set_xticks([400, 550, 700])
-    c.set_xlabel("score per seed", labelpad=1); c.grid(axis="x", color=GRID, lw=0.5, zorder=0); clean(c)
+    c.set_xlabel("score", labelpad=1); c.grid(axis="x", color=GRID, lw=0.5, zorder=0); clean(c)
     c.tick_params(axis="y", length=0)
-    c.scatter([], [], s=8, color=BLUE, label="both soups"); c.scatter([], [], s=8, color=GREY, label="tomato only")
+    c.scatter([], [], s=8, color=BLUE, label="cooks both soups"); c.scatter([], [], s=8, color=GREY, label="tomato soup only")
     c.legend(frameon=False, fontsize=5.4, loc="upper left", handletextpad=0.05, borderaxespad=0.0, labelspacing=0.1)
-    c.set_title("(b) over seeds", fontsize=6.5, color=INK, loc="left", pad=1.5)
+    c.set_title("(b) final score of each seed", fontsize=6.5, color=INK, loc="left", pad=1.5)
     # (d) plates recovery test, true state 13M
 
     def mean(rs, k):
         return float(np.mean([r[k] for r in rs]))
-    bars = [("normal\nstarts", [rec["H_cont_A_noomni"]]), ("random\nstarts", [rec["G_cont_C_omni_full"]]),
-            ("swap\ntraining", [sw[("SWAP_G_s%d" % k, "normal")] for k in (1, 2, 3)])]
+    bars = [("no\nrandom\nstarts", [rec["H_cont_A_noomni"]]), ("random\nstarts", [rec["G_cont_C_omni_full"]]),
+            ("random\nstarts +\nbox swap", [sw[("SWAP_G_s%d" % k, "normal")] for k in (1, 2, 3)])]
     w = 0.36
     for i, (_, rs) in enumerate(bars):
-        for j, (k, colr, lab) in enumerate([("plates_usual_ok", BLUE, "usual: filled right"),
-                                            ("plates_other_spoiled", RED, "other: spoiled")]):
+        for j, (k, colr, lab) in enumerate([("plates_usual_ok", BLUE, "usual ingredient:\nfilled right"),
+                                            ("plates_other_spoiled", RED, "other ingredient:\nspoiled")]):
             d.bar(i + (j - 0.5) * w, mean(rs, k), w * 0.9, color=colr, label=lab if i == 0 else None, zorder=3)
     d.set_xticks(range(len(bars))); d.set_xticklabels([g for g, _ in bars], fontsize=5.4)
-    d.set_xlim(-0.55, len(bars) - 0.45); d.set_ylim(0, 31); d.set_yticks([0, 10, 20])
+    d.set_xlim(-0.55, len(bars) - 0.45); d.set_ylim(0, 40); d.set_yticks([0, 10, 20])
     d.set_ylabel("cases (of 20)", labelpad=1); d.grid(axis="y", color=GRID, lw=0.5, zorder=0); clean(d)
     d.tick_params(axis="x", length=0)
     d.legend(frameon=False, fontsize=5.4, loc="upper left", handlelength=0.8, handletextpad=0.3, borderaxespad=0.0,
              labelspacing=0.1)
-    d.set_title("(c) stuck with plates", fontsize=6.5, color=INK, loc="left", pad=1.5)
-    fig.subplots_adjust(left=0.155, right=0.99, top=0.94, bottom=0.17)
-    pos = c.get_position(); c.set_position([pos.x0, pos.y0 - 0.04, pos.width, pos.height])
-    pos = d.get_position(); d.set_position([pos.x0, pos.y0 - 0.04, pos.width, pos.height])
+    d.set_title("(c) stuck holding plates", fontsize=6.5, color=INK, loc="left", pad=1.5)
+    fig.subplots_adjust(left=0.155, right=0.99, top=0.94, bottom=0.215)
+    pos = c.get_position(); c.set_position([pos.x0, pos.y0 - 0.03, pos.width, pos.height])
+    pos = d.get_position(); d.set_position([pos.x0, pos.y0 - 0.03, pos.width, pos.height])
     save(fig, "rush_combined")
 
 
