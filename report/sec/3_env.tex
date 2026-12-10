@@ -1,40 +1,20 @@
 \section{A 3D Overcooked-AI Environment}
 \label{sec:env}
 
-\noindent\textbf{Why the original images are not enough.}
-Almost all Overcooked agents read the game state, so the benchmark has had little need for realistic images.
-Its default renderer draws the kitchen from above as a grid of flat sprites (\cref{fig:teaser}, left).
-The camera never moves, so each tile always covers the same pixels, and the same object always looks the same.
-The cooking timer is even printed on the pot as a number.
-Such an image is almost a copy of the state, and reading it takes little more than matching a few sprites at known positions.
-To study vision, we need images in which the state is visible but has to be found.
+\noindent\textbf{Visual environment.} The original Overcooked-AI renderer uses fixed-view 2D sprites, allowing state
+prediction through spatial shortcuts. To make state reading a vision problem, we render the kitchen in 3D with
+perspective, lighting, and occlusion (\cref{fig:teaser}). We support two camera modes: a fixed camera covering the
+entire kitchen and a follow camera tracking the midpoint of the chefs and zooming out as they move apart. The renderer
+runs at approximately 2{,}000 FPS on the GPU. Each chef receives a 224$\times$224 RGB frame per step, with consistent
+colors distinguishing itself from its partner. Both chefs share the same policy.
 
-\noindent\textbf{3D rendering with a moving camera.}
-We keep the game rules and replace only the images.
-Our renderer draws each state as a 3D kitchen in perspective, with lighting and shadows.
-The size and shape of an object now change with its place in the view, and chefs and counters can hide what is behind them.
-A progress bar above the pot replaces the printed number.
-A \emph{fixed} camera shows the whole kitchen.
-A \emph{follow} camera tracks the midpoint of the two chefs and zooms out when they move apart.
-With it, the same tile appears at different places and sizes over time, and parts of the kitchen can leave the view.
-\Cref{sec:state} shows that this camera motion decides whether an encoder learns to read the kitchen or only memorises the screen.
-The renderer runs on the GPU at about 2{,}000 frames per second, fast enough for RL.
+\noindent\textbf{Customer orders.} We extend the original game with onion and tomato soup orders, displayed as tickets
+with their remaining time. This requires policies to decide not only how to cook but also what to cook. The order
+queue is randomized across games, and rewards depend on fulfilling orders rather than simply serving soups
+(\cref{sec:app_settings}).
 
-\noindent\textbf{Playing with the agent.}
-We also built a browser game with the same 3D kitchen and follow camera, so people can cook with our trained agents on a laptop or a phone.
-
-\noindent\textbf{What the agent sees.} Each chef gets one 224$\times$224 RGB frame per step, drawn so that the chef
-always appears in the same colour (``me'') and the partner in the other. One shared policy controls both chefs.
-
-\noindent\textbf{Orders.} The original game pays for any soup. We add customer orders, as in the real game. Orders
-with a random recipe (onion or tomato soup) arrive over time and are drawn as tickets with a time bar at the top of
-the screen. Serving an order pays 20 points, plus a bonus for serving it early and a tip for serving the oldest order
-first. An order that runs out of time costs 10, and so does a soup that no customer ordered. The recipes come from a
-new random seed every game, so a policy cannot memorise them.
-
-\noindent\textbf{Kitchens and labels.} For state reading we use the human gameplay data of
-Overcooked-AI~\cite{carroll2019utility} (43{,}492 frames on 10 kitchens, with 3 more kitchens held out as unseen).
-Policies are trained on \texttt{soup\_rush}, a new 9$\times$5 kitchen with an onion box on one side and a tomato box on
-the other. Every frame is labelled per tile with 9 attributes: chef location and facing, held item, item on a
-counter, number of onions and tomatoes in a pot, pot status and cooking progress. Our \emph{state score} averages the
-chef-location accuracy and the F1 score of the other attributes (1.0 is perfect).
+\noindent\textbf{Kitchens and state labels.} For state prediction, we use 43{,}492 frames from human gameplay across
+10 Overcooked-AI kitchens~\cite{carroll2019utility}, with three additional kitchens held out for evaluation. Policy
+experiments primarily use \emph{soup rush}, a new 9$\times$5 kitchen with onion and tomato boxes on opposite sides.
+Per-tile labels describe chef positions, orientations, held items, counter items, pot contents, status, and cooking
+progress. Our \emph{state score} averages chef-location accuracy and the F1 scores of the remaining attributes.
