@@ -62,7 +62,7 @@ Checkpoints and demos are not in git (too large). Rerun a pipeline to regenerate
 | `*_hold` | rush hour, BC from the best rule, PPO 3M | `pipeline_hold.sh` | `play20_hold.json`, `rush_behaviour_hold.json` |
 | `bc_state_rush` -> `ppo_state_rush` | rush hour with the true state + ticket planes, PPO 3M | `pipeline_rush_state.sh` | `play20_state_rush.json`, `play20_rush_argmax.json` |
 | best-action eval | final pixel PPO policies scored with argmax actions | `analysis/rl_ckpt_play.py --deterministic` | `play20_rush_argmax_pixel.json` |
-| rush hour, 3 seeds + random starts (OmniReset), ablations, recovery test, box swap | run on Pang-Chi's machine in `runs/rush_omni/` (gitignored; `jobs_*.txt`, `compile_results.py`, `recovery_test.py`, `swap_eval.py`, `probe_study.py`) | -- | copied to `scope2/experiments/rush_omni/`: `results.json`, `recovery.json`, `swap.json`, `probes.json`, `probe_corr.json` (report Sec. 7 and App. B) |
+| rush hour, 3 seeds + random starts (OmniReset), ablations, recovery test, box swap | run on Pang-Chi's machine in `runs/rush_omni/` (gitignored; `jobs_*.txt`, `compile_results.py`, `recovery_test.py`, `swap_eval.py`, `probe_study.py`) | -- | copied to `scope2/experiments/rush_omni/`: `results.json`, `recovery.json`, `swap.json`, `swap_scripted.json` (scripted cooks in both kitchens), `general.json` (six-kitchen policy), `probes.json`, `probe_corr.json` (report Sec. 7 and the appendix) |
 
 Rush-hour rule flags (all rush runs): `--order-interval 15 --order-patience 60 --order-values tomato=60 --order-expire-penalty 10 --order-tip-step 4`.
 
@@ -75,7 +75,9 @@ Rush-hour rule flags (all rush runs): `--order-interval 15 --order-patience 60 -
 | `order_probe.py`, `ticket_test.py` | order probes on the policy's last 256-d vector; real / fake / no tickets test |
 | `rush_behaviour.py` | what each player serves in rush hour (tomato share, expired, wrong) |
 | `make_report_figs.py` | paper figures: `attr_probe`, `probe_curve`, `rush` |
-| `make_rush_omni_figs.py` | paper figures from the rush-hour seeds / recovery results: `rush_combined` (Fig. 5), `app_probe_score`, `app_swap` (App. B); paths are relative to the repo |
+| `make_rush_omni_figs.py` | paper figures from the rush-hour seeds / recovery results: `rush_combined` (Fig. 5), appendix `app_probe_score`, `app_swap`, `app_tasks` (every task vs its best scripted cook), `app_onion`; paths are relative to the repo |
+| `make_stuck_strip.py` | Fig. 4 (d-f) and the appendix strip: real recovery-test cases rendered as annotated frames (`render` needs the rush_omni checkpoints, `draw` needs matplotlib) |
+| `make_app_figs.py` | appendix kitchen maps and random-start examples (`render` with the project venv, then `draw`) |
 | `make_qual_figs.py` | Fig. qual (`combined`) + the Sec. 8 numbers (`readout`, `timeline`) |
 | `make_teaser.py` | Fig. 1 |
 | `make_web_videos.py`, `make_rl_videos.py`, `make_render_compare.py` | videos for the project page |

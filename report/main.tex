@@ -7,6 +7,7 @@
 
 \input{preamble}
 \usepackage{booktabs,multirow,graphicx,amsmath,amssymb}
+\usepackage{float}   % [H] placement, used in the appendix only
 
 \definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
 \usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
@@ -41,5 +42,6 @@ Carnegie Mellon University\\
 % appendix: after the references, so it does not count toward the 6-page limit
 \clearpage
 \appendix
+\raggedbottom   % appendix: no stretched columns
 \input{sec/A_rush_ablations}
 \end{document}

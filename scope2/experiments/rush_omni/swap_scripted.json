@@ -1,0 +1,30 @@
+{
+ "best_rule": {
+  "soup_rush": {
+   "score": 726.0,
+   "sd": 60.9,
+   "tomato_served": 8.7,
+   "onion_served": 8.2
+  },
+  "soup_rush_swap": {
+   "score": 700.0,
+   "sd": 54.2,
+   "tomato_served": 8.2,
+   "onion_served": 8.7
+  }
+ },
+ "teacher": {
+  "soup_rush": {
+   "score": 504.4,
+   "sd": 76.2,
+   "tomato_served": 6.8,
+   "onion_served": 6.4
+  },
+  "soup_rush_swap": {
+   "score": 490.5,
+   "sd": 87.5,
+   "tomato_served": 6.5,
+   "onion_served": 6.5
+  }
+ }
+}

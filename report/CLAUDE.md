@@ -54,8 +54,9 @@ sec/6_orders.tex    orders: probe on the policy's last feature vector, ticket te
 sec/7_rush.tex      rush hour: can RL beat the teacher, and does that change the encoder (also holds the fig/qual figure*)
 sec/8_qual.tex      qualitative results: probe readout, occlusion maps, pot timeline (Fig. qual)
 sec/9_conclusion.tex
-sec/A_rush_ablations.tex  appendix after the references (does not count toward the 6 pages): rush hour with 3 seeds,
-                    random starts (OmniReset), ablation table, recovery test, crate swap
+sec/A_rush_ablations.tex  appendix after the references (does not count toward the 6 pages): A game settings and kitchen
+                    maps, B performance on every task, C PPO without BC (Nature CNN), D rush hour with 3 seeds, random
+                    starts (OmniReset), ablations, recovery test, box swap. Uses \usepackage{float} ([H]) and \raggedbottom
 fig/                figures (see provenance below)
 main.bib            references (check new entries carefully, with real authors/venues only)
 ```
@@ -112,7 +113,9 @@ for p in 1 2 3 4 5 6 7; do pdftotext -f $p -l $p main.pdf - | grep -q "^Referenc
 | `render_compare_still.png` | `make_render_compare.py` (old Fig. 1, no longer used) |
 | `attr_probe.pdf`, `probe_curve.pdf` | `make_report_figs.py` |
 | `rush.pdf` | `make_report_figs.py rush` (no longer in the paper; its probe panel is panel (a) of `rush_combined.pdf`) |
-| `rush_combined.pdf` (Fig. 5), `app_probe_score.pdf`, `app_swap.pdf` (App. B) | `scope2/analysis/make_rush_omni_figs.py` (needs matplotlib; reads `scope2/experiments/rl_soup_rush/` and `scope2/experiments/rush_omni/`). |
+| `rush_combined.pdf` (Fig. 5), `app_probe_score.pdf`, `app_swap.pdf`, `app_tasks.pdf`, `app_onion.pdf` (appendix) | `scope2/analysis/make_rush_omni_figs.py` (needs matplotlib; reads `scope2/experiments/rl_soup_rush/` and `scope2/experiments/rush_omni/`). Fig. 5 sits inside the Table 4 float (`\captionof`) so it does not leave a float-only column on page 6 |
+| `stuck_strip.pdf` (Fig. 4 d-f, under `qual.pdf` in the same figure*), `stuck_strip_long.pdf` (appendix) | `scope2/analysis/make_stuck_strip.py render` (project venv + the checkpoints in `runs/rush_omni`, Pang-Chi's machine), then `draw` (matplotlib) |
+| `app_kitchens.pdf`, `app_random_starts.pdf` (appendix) | `scope2/analysis/make_app_figs.py render`, then `draw` |
 | `qual.pdf` | `make_qual_figs.py combined` (caches probe predictions and 20 rush games in `fig/qual_cache/`; `readout`, `saliency`, `timeline` make single panels and print the numbers used in Sec. 8) |
 | `rl_probe_curve.png`, `rl_order_curve.png` | old slide versions, no longer used in the paper |
 | `motivation_teammates.png`, `nature_cnn_probe_teammates.png` | extracted from the team slides. Teammates should replace them with their own source figures. `nature_cnn_probe_teammates.png` is Fig. 6 in App. A (PPO without BC); its run folder kept only the final checkpoint (`checkpoints/nature_sparse_cramped_room.pt`), so the probe curve cannot be recomputed from this repo |
