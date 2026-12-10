@@ -263,10 +263,12 @@ class ActorCritic(nn.Module):
 
     `critic_obs_shape` gives the critic its own input (MAPPO-style centralised critic, e.g. own +
     teammate observation concatenated on the last axis); the actor still sees only `obs_shape`.
-    `mask` (bool, True = allowed) removes invalid actions from the policy distribution."""
+    `mask` (bool, True = allowed) removes invalid actions from the policy distribution.
+    `aux_classes` (list of class counts) adds `aux_head`: a linear layer on the actor's features predicting those
+    labels (auxiliary state supervision; `act` keeps the features of its last call in `last_actor_feat`)."""
 
     def __init__(self, obs_shape, n_actions, arch="mlp", hidden=256, layers=2, obs_norm=True,
-                 share_encoder=False, critic_obs_shape=None):
+                 share_encoder=False, critic_obs_shape=None, aux_classes=None):
         super().__init__()
         if arch in PIXEL_ARCHS:
             obs_norm = False  # images are scaled to [0, 1] by the encoder
@@ -275,7 +277,8 @@ class ActorCritic(nn.Module):
             share_encoder = False  # different inputs
         self.config = dict(obs_shape=tuple(obs_shape), n_actions=n_actions, arch=arch, hidden=hidden,
                            layers=layers, obs_norm=obs_norm, share_encoder=share_encoder,
-                           critic_obs_shape=tuple(critic_obs_shape) if self.central else None)
+                           critic_obs_shape=tuple(critic_obs_shape) if self.central else None,
+                           aux_classes=list(aux_classes) if aux_classes else None)
         self.obs_norm = RunningObsNorm(obs_shape, enabled=obs_norm)
         if self.central:
             self.critic_obs_norm = RunningObsNorm(critic_obs_shape, enabled=obs_norm)
@@ -299,6 +302,8 @@ class ActorCritic(nn.Module):
         self.critic_enc = self.actor_enc if share_encoder else enc(critic_obs_shape if self.central else obs_shape)
         self.actor_head = layer_init(nn.Linear(self.actor_enc.out_dim, n_actions), std=0.01)
         self.critic_head = layer_init(nn.Linear(self.critic_enc.out_dim, 1), std=1.0)
+        self.aux_head = layer_init(nn.Linear(self.actor_enc.out_dim, sum(aux_classes)), std=0.01) if aux_classes else None
+        self.last_actor_feat = None
 
     def logits(self, obs, mask=None):
         lg = self.actor_head(self.actor_enc(self.obs_norm(obs)))
@@ -307,14 +312,15 @@ class ActorCritic(nn.Module):
     def value(self, obs):
         """obs: the critic's input (the joint critic obs when `central`)."""
         norm = self.critic_obs_norm if self.central else self.obs_norm
-        return self.critic_head(self.critic_enc(norm(obs))).squeeze(-1)
+        return self.critic_head(self.critic_enc(norm(obs))).squeeze(-1).float()  # fp32 also under bf16 autocast
 
     def act(self, obs, action=None, deterministic=False, mask=None, critic_obs=None):
         """Returns action, log-prob, entropy, value. With a central critic the value needs
         `critic_obs` (None is returned without it, e.g. at evaluation time)."""
         x = self.obs_norm(obs)
         a_feat = self.actor_enc(x)
-        lg = self.actor_head(a_feat)
+        self.last_actor_feat = a_feat
+        lg = self.actor_head(a_feat).float()  # log-probs / entropy in fp32 also under bf16 autocast
         if mask is not None:
             lg = lg.masked_fill(~mask, -1e8)
         dist = Categorical(logits=lg)
@@ -324,7 +330,7 @@ class ActorCritic(nn.Module):
             v = self.value(critic_obs) if critic_obs is not None else None
         else:
             c_feat = a_feat if self.critic_enc is self.actor_enc else self.critic_enc(x)
-            v = self.critic_head(c_feat).squeeze(-1)
+            v = self.critic_head(c_feat).squeeze(-1).float()
         return action, dist.log_prob(action), dist.entropy(), v
 
     @classmethod

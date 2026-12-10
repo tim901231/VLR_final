@@ -10,6 +10,9 @@ Extras:
 - OmniReset (`EnvConfig.omni_prob`): with that probability an episode starts from a random
   mid-game state (chefs anywhere they can reach, random held items, idle ingredients in pots),
   see omni.py. Episode summaries carry `omni` so normal-start returns can be logged apart.
+  `omni_pots="full"` adds cooking and ready pots, `omni_counter_prob` items on counters, and
+  `omni_len=L` starts the random state at clock `horizon - L` (so it lasts L steps) with the order
+  queue already running (see `OvercookedSelfPlayEnv.warm_queue`).
 - Several kitchens at once: `layout="cramped_room,coordination_ring"` gives each env in
   `SubprocVecEnv` one of them (env i plays layout i mod L). Every kitchen must give the same
   observation size (featurized obs with 2 pots does).
@@ -63,23 +66,48 @@ class EnvConfig:
     # an expired order costs 10, a soup matching no open order costs 10. Orders are drawn from a new random seed
     # every episode and drawn on the pixel observation (tickets with time bars).
     orders: bool = False
+    # several kitchens with orders on: only these kitchens (comma list) play with the order queue, e.g. "soup_rush";
+    # "" = all of them. Applied whenever a config names one kitchen (see __post_init__)
+    orders_layouts: str = ""
     order_interval: int = 30
     order_patience: int = 150
     order_start: int = 2
     order_max: int = 4
     order_speed_bonus: float = 10.0
+    order_wrong_penalty: float = 10.0  # a served soup that no open order wants (rush hour: 10)
     # per-recipe base pay, e.g. "tomato=40" (3-tomato soup pays 40, others the default 20). "" = all 20
     order_values: str = ""
     order_expire_penalty: float = 10.0
     order_tip_step: int = 4  # streak tip for serving the oldest order: tip_step, 2*tip_step, ... (cap 3*tip_step)
     # OmniReset: probability that a reset starts from a random mid-game state (see omni.py)
     omni_prob: float = 0.0
+    omni_pots: str = "idle"  # idle: pots hold 0..2 items, never cooking (original) | full: also cooking / ready pots
+    omni_counter_prob: float = 0.0  # chance that each reachable counter holds a random item at a random start
+    # >0: a random start begins at clock horizon - omni_len (so it lasts omni_len steps; many more random starts
+    # per sample), with the order queue fast-forwarded to that clock (warm_queue). 0: clock 0, full-length game
+    omni_len: int = 0
+    omni_serve_rate: float = 0.045  # warm_queue: chance per step that a random open order was served (~18 per game)
+    # chance that a random start's order queue asks for only one recipe (picked at random) for the whole episode, so a
+    # policy that cooks one recipe only scores nothing there: pushes it to learn every recipe on the menu
+    omni_one_recipe: float = 0.0
+    # >0 (orders on): order-matching pot reward, paid to the chef in info["order_pot"] (PPO adds it to the reward):
+    # +order_pot_reward for putting an ingredient into a pot when an open order still needs that soup (more open
+    # orders for it than other pots and plated soups already making it), -order_pot_reward for mixing two kinds of
+    # ingredient in one pot (a soup no order takes). Not part of the score.
+    order_pot_reward: float = 0.0
+    # True: every step's info carries aux_labels() for the returned observation (PPO --aux-coef: auxiliary
+    # state-supervision loss on the actor's encoder; see AUX_GROUPS)
+    aux_labels: bool = False
+
+    def __post_init__(self):
+        if self.orders and self.orders_layouts and "," not in self.layout:
+            self.orders = self.layout in [x.strip() for x in self.orders_layouts.split(",")]
 
     def to_dict(self):
         return asdict(self)
 
 
-WRONG_PENALTY = {"soup_rush": 10.0}  # same value as the web game's order queue
+WRONG_PENALTY = {"soup_rush": 10.0, "soup_rush_swap": 10.0}  # same value as the web game's order queue; _swap = onion and tomato dispensers swapped
 
 
 def wrong_penalty(cfg: EnvConfig) -> float:
@@ -209,8 +237,94 @@ def make_queue(mdp, cfg: EnvConfig, seed=0):
     return OrderQueue.for_mdp(mdp, seed=seed, start_orders=cfg.order_start, max_orders=cfg.order_max,
                               interval=cfg.order_interval, patience=cfg.order_patience, expire_penalty=cfg.order_expire_penalty,
                               tip_step=cfg.order_tip_step, tip_max=3 * cfg.order_tip_step,
-                              wrong_penalty=10, speed_bonus=cfg.order_speed_bonus,
+                              wrong_penalty=cfg.order_wrong_penalty, speed_bonus=cfg.order_speed_bonus,
                               values=parse_order_values(cfg.order_values))
+
+
+# auxiliary state labels (PPO --aux-coef): what the policy should be able to tell from what it sees.
+# Soup classes: 0 none, 1 tomato soup, 2 onion soup, 3 any other soup.
+AUX_SOUPS = [("tomato",) * 3, ("onion",) * 3]
+AUX_GROUPS = ([(f"order{i}", 4) for i in range(4)]  # open order tickets, oldest first
+              + [(f"pot{i}_{k}", n) for i in range(2) for k, n in (("tomato", 4), ("onion", 4), ("status", 5))]
+              + [("held_self", 7), ("held_partner", 7),  # none, onion, tomato, dish, tomato / onion / other soup
+                 ("need_tomato", 4), ("need_onion", 4)])  # open orders not yet covered by a pot or plated soup
+
+
+def _soup_class(ingredients):
+    t = tuple(sorted(ingredients))
+    return 1 + AUX_SOUPS.index(t) if t in AUX_SOUPS else 3
+
+
+def _held_class(obj):
+    if obj is None:
+        return 0
+    if obj.name == "soup":
+        return {1: 4, 2: 5}.get(_soup_class(obj.ingredients), 6)
+    return {"onion": 1, "tomato": 2, "dish": 3}.get(obj.name, 0)
+
+
+def aux_labels(mdp, state, orders) -> np.ndarray:
+    """(2, len(AUX_GROUPS)) int64 class labels, row i for chef i (self = i, partner = 1 - i), in AUX_GROUPS order.
+    orders: the open orders' recipes, oldest first ([] without an order queue). Pot status: 0 no such pot,
+    1 empty, 2 filling, 3 cooking, 4 ready. need_<soup>: open orders of it minus pots making it (one kind of
+    ingredient only) minus plated soups of it (held or on a counter), clipped to 0..3."""
+    row = [_soup_class(orders[i]) if i < len(orders) else 0 for i in range(4)]
+    pots = sorted(mdp.get_pot_locations())
+    making = {"tomato": 0, "onion": 0}
+    for i in range(2):
+        soup = state.objects.get(pots[i]) if i < len(pots) else None
+        if i >= len(pots):
+            row += [0, 0, 0]
+        elif soup is None:
+            row += [0, 0, 1]
+        else:
+            ing = soup.ingredients
+            row += [min(3, ing.count("tomato")), min(3, ing.count("onion")),
+                    4 if soup.is_ready else 3 if soup.is_cooking else 2 if ing else 1]
+            if len(set(ing)) == 1 and ing[0] in making:
+                making[ing[0]] += 1
+    plated = {1: 0, 2: 0, 3: 0}
+    held = [p.held_object for p in state.players]
+    for pos, obj in list(state.objects.items()) + [(None, h) for h in held]:
+        if obj is not None and obj.name == "soup" and pos not in pots:
+            plated[_soup_class(obj.ingredients)] += 1
+    want = {1: 0, 2: 0}
+    for r in orders:
+        c = _soup_class(r)
+        if c in want:
+            want[c] += 1
+    need = [int(np.clip(want[1] - making["tomato"] - plated[1], 0, 3)),
+            int(np.clip(want[2] - making["onion"] - plated[2], 0, 3))]
+    return np.array([row + [_held_class(held[i]), _held_class(held[1 - i])] + need for i in range(2)], np.int64)
+
+
+def order_pot_events(mdp, prev, state, joint_action, open_recipes) -> np.ndarray:
+    """Per chef, for the step prev -> state: +1 if the chef put an ingredient into a pot to make a soup that the open
+    orders still need (more open orders for it than other pots and plated soups already making it; this pot not
+    counted), -1 if it made a pot hold two kinds of ingredient, else 0. Soups are 3 of one ingredient."""
+    out = np.zeros(len(prev.players), np.float32)
+    pots = set(mdp.get_pot_locations())
+
+    def only(obj, x):
+        return obj is not None and len(obj.ingredients) > 0 and all(g == x for g in obj.ingredients)
+    for i, (p, a) in enumerate(zip(prev.players, joint_action)):
+        if a != Action.INTERACT or not p.has_object() or p.get_object().name not in ("onion", "tomato"):
+            continue
+        pot = Action.move_in_direction(p.position, p.orientation)
+        if pot not in pots:
+            continue
+        before, after = prev.objects.get(pot), state.objects.get(pot)
+        if after is None or len(after.ingredients) != (len(before.ingredients) if before is not None else 0) + 1:
+            continue  # nothing went in (pot full or cooking)
+        x = p.get_object().name
+        if not only(after, x):
+            out[i] = -1.0
+            continue
+        want = sum(1 for r in open_recipes if tuple(r) == (x,) * 3)
+        making = sum(1 for q in pots if q != pot and only(prev.objects.get(q), x))
+        making += sum(1 for c in prev.players if c.has_object() and c.get_object().name == "soup" and only(c.get_object(), x))
+        out[i] = 1.0 if want > making else 0.0
+    return out
 
 
 def render_ego_pixels(renderer, state, hud=None) -> np.ndarray:
@@ -251,12 +365,16 @@ class OvercookedSelfPlayEnv:
         self.renderer = make_renderer(self.mdp, cfg.pixel_size, cfg.camera) if cfg.obs_type == "pixels" else None
         self.wrong_penalty = 0.0 if cfg.orders else wrong_penalty(cfg)  # with orders the queue charges wrong soups
         self.queue = make_queue(self.mdp, cfg) if cfg.orders else None
+        self.menu = list(self.queue.recipes) if self.queue is not None else []
+        self.ep_recipes = None  # omni_one_recipe: the only recipe ordered this episode (None = whole menu)
         self.omni = None
         if cfg.omni_prob > 0:
             from overcooked_rl.omni import OmniResetSampler
 
-            self.omni = OmniResetSampler(self.mdp, np.random.default_rng(np.random.randint(1 << 30)))
-        self.ep_omni = False
+            self.omni = OmniResetSampler(self.mdp, np.random.default_rng(np.random.randint(1 << 30)),
+                                         pots=cfg.omni_pots, counter_prob=cfg.omni_counter_prob)
+        self.ep_omni, self.ep_t0 = False, 0
+        self.ep_count = {}
         obs = self.observe()
         self.obs_shape, self.obs_dtype = obs.shape[1:], obs.dtype
 
@@ -287,18 +405,44 @@ class OvercookedSelfPlayEnv:
             obs = np.concatenate([obs, np.stack([f, f])], -1)
         return obs
 
+    def aux_labels(self) -> np.ndarray:
+        """State labels for the current observation, see aux_labels / AUX_GROUPS."""
+        return aux_labels(self.mdp, self.state, [o["recipe"] for o in self.queue.orders] if self.queue else [])
+
     def reset(self) -> np.ndarray:
         # the kitchen is fixed: regenerating it would also reload the planner pickle (~30 ms) every episode
         self.base_env.reset(regen_mdp=False)
         self.ep_omni = self.omni is not None and np.random.rand() < self.cfg.omni_prob
+        self.ep_t0 = 0
         if self.ep_omni:
-            self.base_env.state = self.omni.sample()
+            self.ep_t0 = max(0, self.cfg.horizon - self.cfg.omni_len) if self.cfg.omni_len else 0
+            self.base_env.state = self.omni.sample(timestep=self.ep_t0)
         self.ep_idle = np.zeros(2, np.float32)
         self.ep_wrong = 0
+        self.ep_count = {}  # with orders: served / expired per recipe, order-matching pot events
         if self.queue is not None:
+            self.ep_recipes = None
+            if self.ep_omni and self.cfg.omni_one_recipe and np.random.rand() < self.cfg.omni_one_recipe:
+                self.ep_recipes = [self.menu[np.random.randint(len(self.menu))]]
+            self.queue.recipes = self.ep_recipes or self.menu
             self.queue.reset(seed=int(np.random.randint(1 << 30)))  # new random order sequence every episode
+            if self.ep_t0:
+                self.warm_queue(self.ep_t0)
             self.ep_ret = 0.0
         return self.observe()
+
+    def warm_queue(self, t0: int) -> None:
+        """Run the order queue from clock 0 to t0 as if someone had been serving random open orders
+        (rate omni_serve_rate), so a late random start sees a mid-game queue: several open orders of
+        different ages, a streak, the next arrival due. The score and counters then restart from 0."""
+        q = self.queue
+        for t in range(1, t0 + 1):
+            served = []
+            if q.orders and np.random.rand() < self.cfg.omni_serve_rate:
+                served = [q.orders[np.random.randint(len(q.orders))]["recipe"]]
+            q.step(t, served)
+        q.score, q.last_raw = 0, 0
+        q.served = q.expired = q.wasted = q.in_order = 0
 
     def step(self, actions, observe=True):
         joint_action = tuple(Action.INDEX_TO_ACTION[int(a)] for a in actions)
@@ -310,7 +454,16 @@ class OvercookedSelfPlayEnv:
         if self.queue is not None:
             from overcooked_ai_py.mdp.order_queue import deliveries
 
-            self.queue.step(state.timestep, deliveries(self.mdp, prev, joint_action))
+            if self.cfg.order_pot_reward:
+                pot = order_pot_events(self.mdp, prev, state, joint_action, [o["recipe"] for o in self.queue.orders])
+                order_pot = self.cfg.order_pot_reward * pot
+                for k, n in (("pot_match", int((pot > 0).sum())), ("pot_mixed", int((pot < 0).sum()))):
+                    self.ep_count[k] = self.ep_count.get(k, 0) + n
+            _, events = self.queue.step(state.timestep, deliveries(self.mdp, prev, joint_action))
+            for e in events:
+                if e["type"] in ("served", "expired"):
+                    k = f"{e['type']}_{e['recipe'][0]}"
+                    self.ep_count[k] = self.ep_count.get(k, 0) + 1
             sparse_r = float(self.queue.last_raw)  # the queue's reward replaces the menu reward
             self.ep_ret += sparse_r
         self.ep_wrong = getattr(self, "ep_wrong", 0) + int(wrong.sum())
@@ -324,6 +477,8 @@ class OvercookedSelfPlayEnv:
             "soups": int(sum(info["sparse_r_by_agent"]) > 0),
             "idle": idle,
         }
+        if self.cfg.order_pot_reward and self.queue is not None:
+            out["order_pot"] = order_pot
         if done:
             ep = info["episode"]
             out["episode"] = {
@@ -332,13 +487,17 @@ class OvercookedSelfPlayEnv:
                 "sparse_return": float(ep["ep_sparse_r"]) - self.wrong_penalty * self.ep_wrong,
                 "wrong_deliveries": int(self.ep_wrong),
                 **({"sparse_return": self.ep_ret, "served": self.queue.served, "in_order": self.queue.in_order,
-                    "expired": self.queue.expired, "wrong_deliveries": self.queue.wasted}
+                    "expired": self.queue.expired, "wrong_deliveries": self.queue.wasted,
+                    **{k: self.ep_count.get(k, 0) for k in ("served_tomato", "served_onion", "expired_tomato",
+                                                            "expired_onion")},
+                    **({k: self.ep_count.get(k, 0) for k in ("pot_match", "pot_mixed")}
+                       if self.cfg.order_pot_reward else {})}
                    if self.queue is not None else {}),
                 "shaped_return": float(ep["ep_shaped_r"]),
-                "length": int(ep["ep_length"]),
+                "length": int(ep["ep_length"]) - self.ep_t0,
                 "soups_delivered": len(ep["ep_game_stats"]["soup_delivery"][0])
                 + len(ep["ep_game_stats"]["soup_delivery"][1]),
-                "idle_frac": float(self.ep_idle.mean() / max(1, int(ep["ep_length"]))),
+                "idle_frac": float(self.ep_idle.mean() / max(1, int(ep["ep_length"]) - self.ep_t0)),
             }
             out["truncated"] = not self.mdp.is_terminal(state)
         return self.observe() if observe else None, float(sparse_r), shaped, bool(done), out
@@ -385,6 +544,8 @@ def _worker(remote, parent_remote, cfg_dict, n_envs, seed, first_index):
                         o = env.reset()
                         if "decide" in info:  # sub-task level: decision info of the new episode
                             info["decide"], info["action_mask"] = env.decide.copy(), env.mask.copy()
+                    if cfg.aux_labels:  # labels of the observation sent back (the new episode's after a reset)
+                        info["aux"] = env.aux_labels()
                     obs.append(o)
                     rews.append(r)
                     shaped.append(s)
@@ -394,6 +555,8 @@ def _worker(remote, parent_remote, cfg_dict, n_envs, seed, first_index):
                              np.array(dones, bool), infos))
             elif cmd == "reset":
                 remote.send(np.stack([env.reset() for env in envs]))
+            elif cmd == "aux":
+                remote.send(np.stack([env.aux_labels() for env in envs]))
             elif cmd == "states":
                 remote.send([env.state for env in envs])
             elif cmd == "decision_info":
@@ -454,6 +617,12 @@ class SubprocVecEnv:
         obs, rews, shaped, dones, infos = zip(*results)
         return (np.concatenate(obs), np.concatenate(rews), np.concatenate(shaped),
                 np.concatenate(dones), [i for sub in infos for i in sub])
+
+    def aux_labels(self):
+        """State labels of the current observations (N, 2, len(AUX_GROUPS)), e.g. right after reset()."""
+        for r in self.remotes:
+            r.send(("aux", None))
+        return np.concatenate([r.recv() for r in self.remotes])
 
     def decision_info(self):
         """(sub-task level) which chefs must choose now (N, 2) and their valid sub-tasks (N, 2, K)."""
