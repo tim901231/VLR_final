@@ -9,9 +9,9 @@ before editing.
 The `/workspace/overcook/...` paths are where the files live on the original GPU box.
 
 ## Hard rules
-- **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-09 the main
-  text is already **about 11 lines over**: the end of the conclusion (Limitations, Future work) runs onto page 7 before
-  the references (checked by building commit 30d9557 and the current version with the same TeX). So there is no room
+- **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-09 (after the Sec. 6 ticket-test table and the
+  citations for the policy part) the main text is **about 15 lines over**: the end of the conclusion's first paragraph, Limitations and Future work run
+  onto page 7 before the references (about 11 lines over before the policy-team edits of that day). There is no room
   left, and the overflow itself still needs a cut. Every teammate addition must come with an
   equal cut. Candidates, in order: shorten the intro findings list, the DINOv3 paragraph in Sec. 5, the Setup paragraph
   in Sec. 6, or drop the bottom panel of `fig/rush.pdf`. The full-width qualitative figure (`fig/qual.pdf`) is defined at
@@ -37,6 +37,10 @@ Agents given the game state cook well, but a VLM that sees only the screen score
    the best rule's routine on its own (one pot per recipe, Sec. 8). Starting BC from the best rule gives a better start but
    the same end. PPO on the true state ends exactly at the best rule (735), so that rule is near the ceiling; pixel PPO
    reaches 724 with argmax actions. PPO trades features (held item up, counter item down) but never recovers the full state (Sec. 7).
+   Over three seeds with random starts (Sec. 7, App. B) every demo-trained policy ties the best rule, but what it cooks is
+   fragile (64 px or harsher settings: tomato only, though the encoder reads as well), and the routine is a habit: from
+   stuck states it fills each pot with "its" ingredient even when the pot holds the other one; swapping the boxes in
+   training only makes it "use the nearest box".
 
 ## Files
 ```
@@ -49,8 +53,9 @@ sec/6_orders.tex    orders: probe on the policy's last feature vector, ticket te
 sec/7_rush.tex      rush hour: can RL beat the teacher, and does that change the encoder (also holds the fig/qual figure*)
 sec/8_qual.tex      qualitative results: probe readout, occlusion maps, pot timeline (Fig. qual)
 sec/9_conclusion.tex
-sec/A_rush_ablations.tex  appendix after the references (does not count toward the 6 pages): rush hour with 3 seeds,
-                    random starts (OmniReset), ablation table, recovery test, crate swap
+sec/A_rush_ablations.tex  appendix after the references (does not count toward the 6 pages): A game settings and kitchen
+                    maps, B performance on every task, C PPO without BC (Nature CNN), D rush hour with 3 seeds, random
+                    starts (OmniReset), ablations, recovery test, box swap. Uses \usepackage{float} ([H]) and \raggedbottom
 fig/                figures (see provenance below)
 main.bib            references (check new entries carefully, with real authors/venues only)
 ```
@@ -67,7 +72,6 @@ for p in 1 2 3 4 5 6 7; do pdftotext -f $p -l $p main.pdf - | grep -q "^Referenc
 | Where | What | Owner |
 |---|---|---|
 | Fig. 2 `fig/motivation_teammates.png` + Sec. 1 | VLM baseline: check numbers, explain the `*` on IPPO 273, give the model / prompt / number of episodes | VLM team |
-| Sec. 5 | Nature-CNN pixel PPO on cramped_room (`fig/nature_cnn_probe_teammates.png`): settings, and the probe rising 0.72 → 0.79 then flat. It supports "RL adds little state" with PPO only | policy team |
 | Sec. 8 | limitations / future work for the VLM and demo parts | team |
 
 **Open question for the team:** slide 11 says the teammates' pixel PPO uses a **Nature CNN**, but the team policy code
@@ -93,7 +97,7 @@ for p in 1 2 3 4 5 6 7; do pdftotext -f $p -l $p main.pdf - | grep -q "^Referenc
   steps (computed from `fig/qual_cache/rush_games.pkl`).
 - Appendix (rush hour, seeds and random starts): these runs live in the VLR_final repo under `runs/rush_omni/`
   (the whole `runs/` folder is gitignored, scripts included, so it is only on Pang-Chi's machine; commands in
-  `jobs_*.txt`). The files below are in `runs/rush_omni/report/`, not this folder.
+  `jobs_*.txt`). The result files below are copied into `scope2/experiments/rush_omni/` (tracked).
   Scores (20 games, normal rules): `results.json` from `compile_results.py`. Probes: `probes.json`, `probe_corr.json`
   (`probe_study.py`). Recovery test: `recovery.json` (`recovery_test.py`, `natural_stuck.py`, `recovery_export.py`).
   Crate swap: `swap.json` (`swap_eval.py`). These are separate reruns from the same 100 teacher games, so their BC-only
@@ -106,7 +110,11 @@ for p in 1 2 3 4 5 6 7; do pdftotext -f $p -l $p main.pdf - | grep -q "^Referenc
 |---|---|
 | `teaser.pdf` (Fig. 1) | `make_teaser.py` (state from the soup_rush probe games, tickets from a rush game; compact map follows Sec. 5/8: soups kept, spare items faded) |
 | `render_compare_still.png` | `make_render_compare.py` (old Fig. 1, no longer used) |
-| `attr_probe.pdf`, `rush.pdf`, `probe_curve.pdf` | `make_report_figs.py` (`python make_report_figs.py rush` to redraw after new evals) |
+| `attr_probe.pdf`, `probe_curve.pdf` | `make_report_figs.py` |
+| `rush.pdf` | `make_report_figs.py rush` (no longer in the paper; its probe panel is panel (a) of `rush_combined.pdf`) |
+| `rush_combined.pdf` (Fig. 5), `app_probe_score.pdf`, `app_swap.pdf`, `app_tasks.pdf`, `app_onion.pdf` (appendix) | `scope2/analysis/make_rush_omni_figs.py` (needs matplotlib; reads `scope2/experiments/rl_soup_rush/` and `scope2/experiments/rush_omni/`). Fig. 5 sits inside the Table 4 float (`\captionof`) so it does not leave a float-only column on page 6 |
+| `stuck_strip.pdf` (Fig. 4 d-f, under `qual.pdf` in the same figure*), `stuck_strip_long.pdf` (appendix) | `scope2/analysis/make_stuck_strip.py render` (project venv + the checkpoints in `runs/rush_omni`, Pang-Chi's machine), then `draw` (matplotlib) |
+| `app_kitchens.pdf`, `app_random_starts.pdf` (appendix) | `scope2/analysis/make_app_figs.py render`, then `draw` |
 | `qual.pdf` | `make_qual_figs.py combined` (caches probe predictions and 20 rush games in `fig/qual_cache/`; `readout`, `saliency`, `timeline` make single panels and print the numbers used in Sec. 8) |
 | `rl_probe_curve.png`, `rl_order_curve.png` | old slide versions, no longer used in the paper |
-| `motivation_teammates.png`, `nature_cnn_probe_teammates.png` | extracted from the team slides. Teammates should replace them with their own source figures |
+| `motivation_teammates.png`, `nature_cnn_probe_teammates.png` | extracted from the team slides. Teammates should replace them with their own source figures. `nature_cnn_probe_teammates.png` is Fig. 6 in App. A (PPO without BC); its run folder kept only the final checkpoint (`checkpoints/nature_sparse_cramped_room.pt`), so the probe curve cannot be recomputed from this repo |

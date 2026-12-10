@@ -40,9 +40,9 @@ pixels & frames & Qwen3.8-27B & \textbf{0} \\
 \bottomrule
 \end{tabular}
 \caption{How many soups two copies of an agent serve in one 400-step game, averaged over the 5 classic kitchens
-(so not a whole number). Papers report score, 20 per soup; true-state numbers are from the papers. \textcolor{red}{At every step each chef gets one $448{\times}448$ frame of the whole
+(so not a whole number). Papers report score, 20 per soup; true-state numbers are from the papers. At every step each chef gets one $448{\times}448$ frame of the whole
 kitchen from a fixed camera, plus the rules, its chef colour and the six actions as text. It writes a short
-reasoning and then one action, and keeps no memory between steps.}}
+reasoning and then one action.}
 \label{tab:motivation}
 \end{table}
 
@@ -53,8 +53,8 @@ Our main findings are:
   \item A CNN can read the game state almost perfectly, but only if trained with a moving camera (\cref{sec:state}).
   \item A pixel policy trained with behaviour cloning (BC) and PPO~\cite{schulman2017ppo} plays as well as a
         policy given the true state, but its encoder keeps only what it acts on (\cref{sec:policy,sec:orders}).
-  \item When the scripted expert is far from optimal, PPO beats it by finding a better routine on its own, and
-        changes the encoder only by trading one detail for another (\cref{sec:rush,sec:qual}).
+  \item When the scripted expert is far from optimal, PPO beats it with a routine it finds on its own but follows as
+        a habit, and changes the encoder only by trading details (\cref{sec:rush,sec:qual}).
 \end{itemize}
 \noindent\textbf{Who did what.} Yu-Rou Tuan reproduced state-based and vision-language baselines and analysed
 their failures (\cref{tab:motivation}). Chung-Ting Tsai trained vision encoders to recover the game state from RGB
