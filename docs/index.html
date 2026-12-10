@@ -33,7 +33,8 @@
   screen cannot deliver a single soup. We ask what a vision agent actually needs to learn in order to cook.</p>
   <ul class="findings">
     <li><b>A CNN can read the game state from frames,</b> but only if it is trained with a moving camera. With a fixed
-    camera, every encoder just memorises where things appear on the screen.</li>
+    camera, every encoder just memorises where things appear on the screen. Kitchens it has never seen are still
+    hard.</li>
     <li><b>A policy does not need the full state.</b> A pixel policy trained with behaviour cloning and PPO plays as
     well as one given the true state, but its encoder keeps only what it acts on: chefs, pots, soups and the orders.</li>
     <li><b>RL can go beyond its teacher.</b> In a busy "rush hour" restaurant, PPO from pixels beats the scripted
@@ -49,7 +50,8 @@
   <p>Overcooked-AI draws the kitchen as 2D sprites, and the chefs jump from tile to tile. We draw the same game with a
   3D renderer that runs on the GPU fast enough for RL: perspective, lighting, smooth walking, cooking progress bars,
   and a camera that follows the chefs like the real game. Customer orders appear as tickets at the top of the
-  screen.</p>
+  screen. A soup pays only if it fills an open order, and every order that runs out or soup nobody ordered costs
+  points.</p>
   <video class="wide" src="assets/videos/env.mp4" autoplay muted loop playsinline></video>
   <p class="cap">Same game, left to right: the original 2D renderer, our 3D renderer with a fixed camera, and with the
   follow camera that our agents see.</p>
@@ -59,8 +61,9 @@
   <h2>Q1: Can a vision encoder read the state?</h2>
   <p>We train a small decoder to predict every tile of the kitchen from one frame, without telling it where the tiles
   are. Trained on a fixed camera, it learns <i>where</i> each tile usually is on the screen, and fails as soon as the
-  camera moves. Trained on the follow camera, it has to find tiles from what it sees, and reads the state almost
-  perfectly.</p>
+  camera moves. Trained on the follow camera, it reads the state almost perfectly in the kitchens it was trained
+  on. Kitchens it has never seen are still hard: it needed the tile positions and hundreds of generated training
+  kitchens to read those well.</p>
   <video class="wide" src="assets/videos/camera.mp4" autoplay muted loop playsinline></video>
   <p class="cap">The same follow-camera frames, read by an encoder trained on the fixed camera (orange) and on the
   follow camera (blue). Red outlines are tiles read wrong.</p>
@@ -108,11 +111,11 @@
   <video class="wide" src="assets/videos/rush_compare.mp4" autoplay muted loop playsinline></video>
   <p class="cap">One rush-hour game. Left: the teacher the policy imitated. Middle: our PPO policy, which only sees
   pixels. Right: the best hand-written rule, which reads the exact game state.</p>
-  <p>PPO beats its teacher by a wide margin and reaches the level of the best rule. Looking at the games shows how:
+  <p>PPO beats its teacher by a wide margin and nearly reaches the best rule. Looking at the games shows how:
   without being told, it uses the left pot (next to the onions) only for onion soup and the right pot only for tomato
-  soup, keeps both pots cooking, and almost never stands still. The best hand-written rule turns out to do the same.</p>
-  <p>Can anything beat that rule? A PPO policy given the exact game state ends at the same score, so in this small
-  kitchen the best rule is already about as good as it gets. The difference is what each one needs: the rule reads
+  soup, keeps both pots cooking, and almost never stands still. The best hand-written rule uses the same one-pot-per-recipe routine.</p>
+  <p>Can anything beat that rule? A PPO policy given the exact game state ends at the same score, which suggests that in
+  this small kitchen the best rule is already close to the best possible. The difference is what each one needs: the rule reads
   the exact state and was designed by hand, while our policy gets there from pixels and a weak teacher.</p>
 
   <h3>Every seed passes its teacher</h3>
@@ -145,16 +148,17 @@
   <h2>Which soups does it cook?</h2>
   <p>Tomato soup pays three times more than onion soup, but the best score needs both: one pot per recipe. Small
   changes in training make PPO drop onion soup completely. At 64&nbsp;px, or at 224&nbsp;px with a bigger penalty for
-  soups nobody ordered or more random starts, every seed ends up cooking tomato soup only. Linear probes show that
-  these policies read the kitchen as well as the ones that cook both, and an extra loss that makes the encoder read
-  the state far better does not help. Training, not seeing, decides what it cooks.</p>
+  soups nobody ordered or more random starts, every seed ends up cooking tomato soup only. At 224&nbsp;px, linear probes show
+  that these policies read the kitchen as well as the ones that cook both. At 64&nbsp;px, an extra loss that makes the
+  encoder read the state far better does not bring onion soup back. Training, not seeing, decides what it
+  cooks.</p>
   <video class="wide" src="assets/videos/px224_vs_px64.mp4" poster="assets/images/poster_px224_vs_px64.jpg"
     autoplay muted loop playsinline controls></video>
   <p class="cap">One test game, played by a 224&nbsp;px policy (left) and a 64&nbsp;px policy (right), each next to
   the frame it actually sees. The 64&nbsp;px policy never cooks onion soup, so the onion orders run out.</p>
   <div class="viz" data-chart="seeds"></div>
-  <p class="cap">Final score of every trained seed (mean of 20 test games). Harsher training: &minus;60 per soup nobody
-  ordered, or more random starts. Hover a dot for its soups.</p>
+  <p class="cap">Final score of every trained seed (mean of 20 test games). Harsher training: &minus;60 instead of &minus;10 per soup
+  nobody ordered, or more random starts. The best rule is scored on the same 20 games. Hover a dot for its soups.</p>
 
   <p>The teacher's games matter as well. Without them, PPO from the true state never delivers a soup when every game
   starts from an empty kitchen. With random starts it learns to cook, but every seed settles on tomato soup only and
@@ -186,8 +190,8 @@
   <div class="viz" data-chart="jam"></div>
   <p class="cap">The jam test: share of 40 cases per situation, per kind of training (true state unless marked
   224&nbsp;px). Hover a bar for its value.</p>
-  <p>Without random starts PPO almost never gets out, even after 13M steps. With them it learns the way out, but
-  slowly. And the way out is a habit: the policy fills each pot from the box on its side, so it spoils almost every
+  <p>Without random starts PPO almost never gets out, even after 13M steps. With them it learns the way out:
+  within 1.5M steps from 224&nbsp;px frames, but only after 13M steps from the true state. And the way out is a habit: the policy fills each pot from the box on its side, so it spoils almost every
   pot that holds the other ingredient. Swapping the onion and tomato boxes in half of the training games only turns
   this into "use the nearest box". All of these policies score the same in normal games, so the score cannot show
   any of this.</p>
@@ -197,8 +201,8 @@
   <h2>One policy for six kitchens</h2>
   <p>We also trained one 224&nbsp;px policy for all six kitchens at once: the five classic Overcooked-AI layouts and
   rush hour. It learns from a planner's games in every kitchen, then from 6M steps of PPO across them. It matches or
-  beats the best scripted cook in four of the five classic kitchens, by a lot in the two that need the most
-  teamwork, but falls behind in counter circuit. In rush hour it again cooks tomato soup only.</p>
+  beats the best scripted cook in four of the five classic kitchens, by a lot in coordination ring and forced
+  coordination, but falls behind in counter circuit. In rush hour it again cooks tomato soup only.</p>
   <video class="wide" src="assets/videos/six_kitchens.mp4" poster="assets/images/poster_six_kitchens.jpg"
     autoplay muted loop playsinline controls></video>
   <p class="cap">One policy with the same weights in all six kitchens, from 224&nbsp;px follow-camera frames.</p>
