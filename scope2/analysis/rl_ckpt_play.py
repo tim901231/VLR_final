@@ -25,7 +25,8 @@ def main():
             continue
         policy, meta = NNJointPolicy.from_checkpoint(ck, deterministic=A.deterministic, device="cuda")
         if env is None:
-            env = OvercookedSelfPlayEnv(EnvConfig(**meta["env_config"]))
+            # always the standard start: a checkpoint trained with OmniReset stores its omni_prob
+            env = OvercookedSelfPlayEnv(EnvConfig(**{**meta["env_config"], "omni_prob": 0.0}))
         st = []
         for k in range(A.episodes):
             np.random.seed(k); torch.manual_seed(k)

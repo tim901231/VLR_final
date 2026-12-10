@@ -14,7 +14,9 @@ the policy loss, and returns are discounted by gamma**duration. Step counts and
 
 `--omni-prob p` starts a
 fraction p of episodes from random mid-game states (OmniReset, see omni.py); logged returns and
-best.pt use only episodes from the standard start. `--layout a,b,c` trains one policy on several
+best.pt use only episodes from the standard start. `--omni-pots full` adds cooking / ready pots,
+`--omni-len L` makes a random start a short L-step piece of a running game (clock and order queue
+mid-game; the cut is a time-limit truncation, so values bootstrap through it). `--layout a,b,c` trains one policy on several
 kitchens at once (env i plays layout i mod 3); scores are also logged per kitchen.
 
 Example:
@@ -42,7 +44,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import torch.nn as nn  # noqa: E402
 
-from overcooked_rl.envs import EnvConfig, SubprocVecEnv  # noqa: E402
+from overcooked_rl.envs import AUX_GROUPS, EnvConfig, SubprocVecEnv  # noqa: E402
 from overcooked_rl.models import PIXEL_ARCHS, ActorCritic, freeze_batchnorm  # noqa: E402
 
 
@@ -56,22 +58,39 @@ class PPOArgs:
     pixel_size: int = 64
     camera: str = "fixed"  # pixels: fixed | follow
     orders: bool = False  # timed random order queue as the reward, tickets drawn on pixel observations
+    orders_layouts: str = ""  # several kitchens: only these (comma list) use the order queue; "" = all
     order_interval: int = 30  # order-queue rules, see envs.EnvConfig
     order_patience: int = 150
     order_values: str = ""
     order_expire_penalty: float = 10.0
     order_tip_step: int = 4
+    order_start: int = 2  # orders open at the start of a game
+    order_wrong_penalty: float = 10.0  # a served soup that no open order wants
+    order_max: int = 4  # most orders open at once (1: one order at a time; the next arrives when it closes)
     level: str = "primitive"  # primitive | subtask | tile (planner-executed options, semi-MDP)
     subtask_wait: int = 3
     planner: str = "central"  # macro levels: central (joint prioritised planning) | decentral (own path only)
     subtask_mask: bool = True  # macro levels: mask impossible options
     omni_prob: float = 0.0  # OmniReset: fraction of episodes starting from a random mid-game state
+    omni_pots: str = "idle"  # idle (original: pots never cooking) | full (also cooking / ready pots)
+    omni_counter_prob: float = 0.0  # chance per reachable counter of a random item at a random start
+    omni_len: int = 0  # >0: random starts begin at clock horizon - omni_len, order queue already running
+    omni_serve_rate: float = 0.045  # queue warm-up for omni_len starts: chance per step an open order was served
+    omni_one_recipe: float = 0.0  # chance a random start's queue orders only one (random) recipe all episode
     # reward
     reward: str = "sparse"  # sparse | shaped
     shaping_coef: float = 1.0
     shaping_anneal_steps: float = 5e6
     reward_scale: float = 0.1
     idle_penalty: float = 0.0  # per idle game step per chef (same cell, facing, held item); 0 = off
+    # order-matching pot reward (orders on, see envs.EnvConfig.order_pot_reward): per ingredient put in a pot for a
+    # soup the open orders still need (minus the same for mixing a pot); fades linearly to 0 over
+    # order_pot_anneal_steps (0 = never). Training only: the score is unchanged.
+    order_pot_reward: float = 0.0
+    order_pot_anneal_steps: float = 0.0
+    # >0: auxiliary state-supervision loss with this weight: a linear head on the actor's features predicts
+    # envs.AUX_GROUPS (order tickets, pot contents and status, held items, open orders not yet covered); primitive level
+    aux_coef: float = 0.0
     # model
     arch: str = "auto"  # auto | mlp | cnn | pixel (Nature CNN) | impala (ResNet) | cnn8 (scope-2 CNN)
     share_encoder: str = "auto"  # auto (= on for pixel archs) | true | false
@@ -111,6 +130,7 @@ class PPOArgs:
     video: bool = True  # render a 3D eval video at the end
     device: str = "cuda"
     torch_threads: int = 2  # CPU threads for the learner process (the network runs on the GPU)
+    amp: bool = False  # bf16 autocast for the network body (pixel CNNs: ~2x faster updates); logits / values stay fp32
 
 
 def parse_args() -> PPOArgs:
@@ -133,6 +153,10 @@ def train(args: PPOArgs):
         tag += ("_decentral" if args.planner == "decentral" else "") + ("" if args.subtask_mask else "_nomask")
         tag += f"_idle{args.idle_penalty:g}" if args.idle_penalty else ""
         tag += f"_omni{args.omni_prob:g}" if args.omni_prob else ""
+        if args.omni_prob:
+            tag += ("_full" if args.omni_pots == "full" else "") + (f"_L{args.omni_len}" if args.omni_len else "")
+            tag += f"_ctr{args.omni_counter_prob:g}" if args.omni_counter_prob else ""
+            tag += f"_one{args.omni_one_recipe:g}" if args.omni_one_recipe else ""
         lay = args.layout if "," not in args.layout else f"multi{len(args.layout.split(','))}"
         args.run_name = f"{lay}_{args.reward}_{args.obs_type}{tag}_s{args.seed}_{time.strftime('%m%d-%H%M%S')}"
     run_dir = os.path.join(args.out_dir, args.run_name)
@@ -151,13 +175,21 @@ def train(args: PPOArgs):
     device = torch.device(args.device if torch.cuda.is_available() else "cpu")
     torch.backends.cudnn.benchmark = True
 
+    def amp():
+        return torch.autocast("cuda", dtype=torch.bfloat16, enabled=args.amp and device.type == "cuda")
+
     env_cfg = EnvConfig(args.layout, args.horizon, args.old_dynamics, args.obs_type, args.pixel_size, args.camera,
                         level=args.level, gamma=args.gamma, subtask_wait=args.subtask_wait,
                         planner=args.planner, subtask_mask=args.subtask_mask, orders=args.orders,
+                        orders_layouts=args.orders_layouts,
                         order_interval=args.order_interval, order_patience=args.order_patience,
                         order_values=args.order_values, order_expire_penalty=args.order_expire_penalty,
-                        order_tip_step=args.order_tip_step,
-                        omni_prob=args.omni_prob)
+                        order_tip_step=args.order_tip_step, order_start=args.order_start, order_max=args.order_max,
+                        order_wrong_penalty=args.order_wrong_penalty,
+                        omni_prob=args.omni_prob, omni_pots=args.omni_pots,
+                        omni_counter_prob=args.omni_counter_prob, omni_len=args.omni_len,
+                        omni_serve_rate=args.omni_serve_rate, omni_one_recipe=args.omni_one_recipe,
+                        order_pot_reward=args.order_pot_reward, aux_labels=args.aux_coef > 0)
     envs = SubprocVecEnv(env_cfg, args.num_envs, args.num_workers, seed=args.seed)
     obs_shape, N, T = envs.obs_shape, args.num_envs, args.num_steps
     obs_dtype = torch.uint8 if envs.obs_dtype == np.uint8 else torch.float32  # pixels stay uint8
@@ -175,8 +207,13 @@ def train(args: PPOArgs):
         n = o.shape[0] // 2
         return torch.cat([o, o.reshape(n, 2, *obs_shape).flip(1).reshape(o.shape)], dim=-1)
 
+    use_aux = args.aux_coef > 0
+    assert not (use_aux and subtask), "--aux-coef needs --level primitive"
+    AUX_N = [n for _, n in AUX_GROUPS]
+    K = len(AUX_N)
     model = ActorCritic(obs_shape, n_actions, args.arch, args.hidden, args.layers, args.obs_norm,
-                        share_encoder=share, critic_obs_shape=cobs_shape).to(device)
+                        share_encoder=share, critic_obs_shape=cobs_shape,
+                        aux_classes=AUX_N if use_aux else None).to(device)
     if args.init_from:
         init_model, _ = ActorCritic.from_checkpoint(args.init_from, map_location=device)
         own = model.state_dict()
@@ -205,6 +242,17 @@ def train(args: PPOArgs):
     gam_buf = torch.full((T, A), args.gamma, device=device)  # discount to the next step: gamma**duration
     cobs_buf = torch.zeros((T, A, *cobs_shape), dtype=obs_dtype, device=device) if central else None
     mask_buf = torch.ones((T, A, n_actions), dtype=torch.bool, device=device) if subtask else None
+    aux_buf = torch.zeros((T, A, K), dtype=torch.long, device=device) if use_aux else None
+
+    def aux_loss(logits, labels):
+        """Cross-entropy summed over samples, averaged over the label groups; correct predictions per group."""
+        loss, correct, o = 0.0, [], 0
+        for g, n in enumerate(AUX_N):
+            lg = logits[:, o:o + n]
+            o += n
+            loss = loss + nn.functional.cross_entropy(lg, labels[:, g], reduction="sum")
+            correct.append((lg.argmax(-1) == labels[:, g]).float().sum())
+        return loss / K, torch.stack(correct)
 
     batch_size = T * A
     minibatch_size = batch_size // args.num_minibatches
@@ -225,6 +273,7 @@ def train(args: PPOArgs):
     next_obs = torch.as_tensor(envs.reset(), device=device).reshape(A, *obs_shape)
     next_dec = torch.ones(A, device=device)
     next_mask = None
+    next_aux = torch.as_tensor(envs.aux_labels().reshape(A, K), device=device) if use_aux else None
     if subtask:
         d0, m0 = envs.decision_info()
         next_dec = torch.as_tensor(d0.reshape(A), dtype=torch.float32, device=device)
@@ -246,6 +295,7 @@ def train(args: PPOArgs):
         shaping = 0.0
         if args.reward == "shaped":
             shaping = args.shaping_coef * max(0.0, 1.0 - global_step / max(1.0, args.shaping_anneal_steps))
+        pot_coef = 1.0 if args.order_pot_anneal_steps <= 0 else max(0.0, 1.0 - global_step / args.order_pot_anneal_steps)
 
         # ---------------- rollout ----------------
         t_roll = time.time()
@@ -256,7 +306,9 @@ def train(args: PPOArgs):
                 cobs_buf[t] = cobs
             if subtask:
                 mask_buf[t] = next_mask
-            with torch.no_grad():
+            if use_aux:
+                aux_buf[t] = next_aux
+            with torch.no_grad(), amp():
                 action, logp, _, value = model.act(next_obs, mask=next_mask, critic_obs=cobs)
             act_buf[t], logp_buf[t], val_buf[t] = action, logp, value
 
@@ -266,13 +318,16 @@ def train(args: PPOArgs):
             durations.append(dur.mean())
             gam = args.gamma ** dur  # (N,)
             idle = np.stack([info["idle"] for info in infos])  # (N, 2), discounted count at sub-task level
-            rew = (sparse[:, None] + shaping * shaped_r - args.idle_penalty * idle) * args.reward_scale  # (N, 2)
+            rew = sparse[:, None] + shaping * shaped_r - args.idle_penalty * idle  # (N, 2)
+            if args.order_pot_reward:
+                rew = rew + pot_coef * np.stack([info.get("order_pot", np.zeros(2, np.float32)) for info in infos])
+            rew = rew * args.reward_scale
 
             # bootstrap through time-limit truncation: r += gamma**duration * V(s_terminal)
             trunc_idx = [i for i, info in enumerate(infos) if dones[i] and info.get("truncated", False)]
             if trunc_idx:
                 term = torch.as_tensor(np.stack([infos[i]["terminal_obs"] for i in trunc_idx]), device=device)
-                with torch.no_grad():
+                with torch.no_grad(), amp():
                     tv = model.value(critic_in(term.reshape(-1, *obs_shape))).reshape(len(trunc_idx), 2).cpu().numpy()
                 rew[trunc_idx] += gam[trunc_idx, None] * tv
             for i, info in enumerate(infos):
@@ -283,6 +338,8 @@ def train(args: PPOArgs):
             done_buf[t] = torch.as_tensor(np.repeat(dones, 2).astype(np.float32), device=device)
             gam_buf[t] = torch.as_tensor(np.repeat(gam, 2), dtype=torch.float32, device=device)
             next_obs = torch.as_tensor(o, device=device).reshape(A, *obs_shape)
+            if use_aux:
+                next_aux = torch.as_tensor(np.stack([info["aux"] for info in infos]).reshape(A, K), device=device)
             if subtask:
                 next_dec = torch.as_tensor(np.stack([info["decide"] for info in infos]).reshape(A),
                                            dtype=torch.float32, device=device)
@@ -292,7 +349,8 @@ def train(args: PPOArgs):
 
         # ---------------- GAE ----------------
         with torch.no_grad():
-            next_value = model.value(critic_in(next_obs))
+            with amp():
+                next_value = model.value(critic_in(next_obs))
             adv = torch.zeros_like(rew_buf)
             lastgaelam = 0
             for t in reversed(range(T)):
@@ -314,6 +372,8 @@ def train(args: PPOArgs):
         b_dec = dec_buf.reshape(-1)
         b_cobs = cobs_buf.reshape(batch_size, *cobs_shape) if central else b_obs
         b_mask = mask_buf.reshape(batch_size, n_actions) if subtask else None
+        b_aux = aux_buf.reshape(batch_size, K) if use_aux else None
+        aux_correct, aux_seen, aux_total = torch.zeros(K, device=device), 0, 0.0
         clipfracs, approx_kl = [], torch.tensor(0.0)
         for epoch in range(args.update_epochs):
             perm = torch.randperm(batch_size, device=device)
@@ -332,9 +392,17 @@ def train(args: PPOArgs):
                 kl_sum = clip_sum = pg_sum = v_sum = ent_sum = 0.0
                 for c in torch.arange(len(mb), device=device).chunk(args.grad_accum):
                     idx = mb[c]
-                    _, newlogp, entropy, newv = model.act(b_obs[idx], b_act[idx],
-                                                          mask=None if b_mask is None else b_mask[idx],
-                                                          critic_obs=b_cobs[idx])
+                    with amp():
+                        _, newlogp, entropy, newv = model.act(b_obs[idx], b_act[idx],
+                                                              mask=None if b_mask is None else b_mask[idx],
+                                                              critic_obs=b_cobs[idx])
+                        if use_aux:
+                            aux_sum, corr = aux_loss(model.aux_head(model.last_actor_feat).float(), b_aux[idx])
+                    if use_aux:
+                        aux_c = aux_sum / len(mb)
+                        aux_correct += corr.detach()
+                        aux_seen += len(idx)
+                        aux_total += float(aux_sum.detach())
                     d, mb_adv = d_mb[c], adv_mb[c]
                     logratio = newlogp - b_logp[idx]
                     ratio = logratio.exp()
@@ -349,6 +417,8 @@ def train(args: PPOArgs):
                         loss = args.vf_coef * v_c
                     else:
                         loss = pg_c - args.ent_coef * ent_c + args.vf_coef * v_c
+                        if use_aux:
+                            loss = loss + args.aux_coef * aux_c
                     loss.backward()
                     pg_sum, v_sum, ent_sum = pg_sum + pg_c.detach(), v_sum + v_c.detach(), ent_sum + ent_c.detach()
                 pg_loss, v_loss, ent = pg_sum, v_sum, ent_sum
@@ -370,6 +440,10 @@ def train(args: PPOArgs):
         sps = int(global_step / (time.time() - start))
         m = {"update": update, "global_step": global_step, "sps": sps, "rollout_s": round(t_roll, 2),
              "lr": optimizer.param_groups[0]["lr"], "shaping": shaping,
+             **({"order_pot_coef": pot_coef} if args.order_pot_reward else {}),
+             **({"aux_loss": aux_total / max(1, aux_seen),
+                 **{f"aux_acc/{name}": float(aux_correct[g]) / max(1, aux_seen) for g, (name, _) in enumerate(AUX_GROUPS)}}
+                if use_aux else {}),
              "pg_loss": pg_loss.item(), "v_loss": v_loss.item(), "entropy": ent.item(),
              "approx_kl": approx_kl.item(), "clipfrac": float(np.mean(clipfracs)),
              "explained_var": explained_var, "mean_duration": float(np.mean(durations)),
@@ -381,7 +455,8 @@ def train(args: PPOArgs):
             m["ep_idle_frac"] = float(np.mean([e["idle_frac"] for e in ep_stats]))
             if subtask:
                 m["ep_decisions"] = float(np.mean([e["decisions"] for e in ep_stats]))
-            for k in ("served", "expired", "wrong_deliveries"):
+            for k in ("served", "expired", "wrong_deliveries", "served_tomato", "served_onion", "expired_tomato",
+                      "expired_onion", "pot_match", "pot_mixed"):
                 if k in ep_stats[0]:
                     m[f"ep_{k}"] = float(np.mean([e[k] for e in ep_stats if k in e]))
             if len(envs.layouts) > 1:
@@ -391,6 +466,7 @@ def train(args: PPOArgs):
                         m[f"ep_sparse_return/{L}"] = float(np.mean(r))
         if omni_stats:
             m["ep_omni_sparse_return"] = float(np.mean([e["sparse_return"] for e in omni_stats]))
+            m["ep_omni_length"] = float(np.mean([e["length"] for e in omni_stats]))
         for k, v in m.items():
             if k != "update":
                 writer.add_scalar(("charts/" if k.startswith("ep_") else "train/") + k, v, global_step)
@@ -401,6 +477,11 @@ def train(args: PPOArgs):
                   f"sparse_ret {m.get('ep_sparse_return', float('nan')):.1f} soups {m.get('ep_soups', 0):.2f} "
                   + (f"served {m['ep_served']:.1f} wrong {m['ep_wrong_deliveries']:.2f} expired {m['ep_expired']:.2f} "
                      if "ep_served" in m else "")
+                  + (f"(tomato {m['ep_served_tomato']:.1f} onion {m['ep_served_onion']:.1f}) "
+                     if "ep_served_onion" in m else "")
+                  + (f"pot+ {m['ep_pot_match']:.1f} pot- {m['ep_pot_mixed']:.2f} " if "ep_pot_match" in m else "")
+                  + (f"aux {m['aux_loss']:.3f} acc order0 {m['aux_acc/order0']:.2f} need {m['aux_acc/need_tomato']:.2f}/"
+                     f"{m['aux_acc/need_onion']:.2f} " if use_aux else "")
                   + (" ".join(f"{L[:6]} {m[f'ep_sparse_return/{L}']:.0f}" for L in envs.layouts
                               if f"ep_sparse_return/{L}" in m) + " " if len(envs.layouts) > 1 else "")
                   + f"| idle {m.get('ep_idle_frac', float('nan')):.2f} "

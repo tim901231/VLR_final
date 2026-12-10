@@ -88,6 +88,8 @@ def load_bc_dataset(roots, obs_type="featurized", min_return=None, pixel_size=64
     if isinstance(roots, str):
         roots = [roots]
     paths = [p for r in roots for p in list_episodes(r)]
+    if obs_type == "pixels":
+        return _load_bc_pixels(paths, min_return, pixel_size, camera)
     obs, acts, ids = [], [], []
     for k, p in enumerate(paths):
         ep = load_episode(p, with_states=obs_type == "pixels")
@@ -107,6 +109,30 @@ def load_bc_dataset(roots, obs_type="featurized", min_return=None, pixel_size=64
     if not obs:
         raise FileNotFoundError(f"no episodes found under {roots}")
     return np.concatenate(obs), np.concatenate(acts), np.concatenate(ids)
+
+
+def _load_bc_pixels(paths, min_return, pixel_size, camera):
+    """load_bc_dataset for pixels: renders each episode straight into one preallocated uint8 array (a 224 px
+    frame is 150 KB, so collecting per-episode arrays and concatenating them would double the peak memory)."""
+    keep = []
+    for k, p in enumerate(paths):
+        ep = load_episode(p)
+        if min_return is None or ep["meta"]["sparse_return"] >= min_return:
+            keep.append((k, p, len(ep["actions"])))
+    if not keep:
+        raise FileNotFoundError(f"no episodes found in {len(paths)} paths")
+    X, acts, ids, off = None, [], [], 0
+    for k, p, T in keep:
+        ep = load_episode(p, with_states=True)
+        o = render_pixels(ep, pixel_size, camera=camera, ego=True)[:-1]  # (T, 2, S, S, 3) uint8, obs before each action
+        o = o.reshape(-1, *o.shape[2:])
+        if X is None:
+            X = np.empty((2 * sum(t for _, _, t in keep), *o.shape[1:]), np.uint8)
+        X[off:off + len(o)] = o
+        off += len(o)
+        acts.append(ep["actions"].astype(np.int64).reshape(-1))
+        ids.append(np.full(len(o), k))
+    return X[:off], np.concatenate(acts), np.concatenate(ids)
 
 
 def render_pixels(path_or_episode, width=64, height=64, camera="fixed", ego=False, **renderer_kwargs):

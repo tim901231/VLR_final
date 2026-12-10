@@ -48,7 +48,7 @@ def main():
     env = None
     for ck in A.ckpts:
         policy, meta = NNJointPolicy.from_checkpoint(ck, device="cuda")
-        env = env or OvercookedSelfPlayEnv(EnvConfig(**meta["env_config"]))
+        env = env or OvercookedSelfPlayEnv(EnvConfig(**{**meta["env_config"], "omni_prob": 0.0}))  # standard start
         res[ck] = run(env, lambda: policy, A.episodes)
     json.dump(res, open(A.out, "w"), indent=1)
     for k, r in res.items():
