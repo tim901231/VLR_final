@@ -53,8 +53,8 @@ Our main findings are:
   \item A CNN can read the game state almost perfectly, but only if trained with a moving camera (\cref{sec:state}).
   \item A pixel policy trained with behaviour cloning (BC) and PPO~\cite{schulman2017ppo} plays as well as a
         policy given the true state, but its encoder keeps only what it acts on (\cref{sec:policy,sec:orders}).
-  \item When the scripted expert is far from optimal, PPO beats it by finding a better routine on its own, and
-        changes the encoder only by trading one detail for another (\cref{sec:rush,sec:qual}).
+  \item When the scripted expert is far from optimal, PPO beats it with a routine it finds on its own but follows as
+        a habit, and changes the encoder only by trading details (\cref{sec:rush,sec:qual}).
 \end{itemize}
 \noindent\textbf{Who did what.} Yu-Rou Tuan reproduced state-based and vision-language baselines and analysed
 their failures (\cref{tab:motivation}). Chung-Ting Tsai trained vision encoders to recover the game state from RGB

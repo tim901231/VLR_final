@@ -11,8 +11,6 @@ stage is needed.
 \noindent\textbf{Probing a policy.} At each saved checkpoint we freeze the policy's CNN and train a \emph{linear}
 probe on its feature map: we pool the features inside each tile's box and apply one linear layer per attribute. The
 probe is trained on 12 held-out games and tested on 4 more.
-\TODO{Policy team: add the Nature-CNN PPO run on \texttt{cramped\_room} (\texttt{fig/nature\_cnn\_probe\_teammates.png}),
-which shows the same trend with PPO only: the probe rises a little as the score rises, then stays flat.}
 
 \subsection{Pixels are enough to play}
 
@@ -42,9 +40,9 @@ and the same training recipe. DINOv3 policies were trained with BC only.}
 scores as well as a policy given the true game state, and both match the expert. So the full state is not needed to
 play this kitchen well. The difference shows up earlier, during imitation: with the same 100 expert games, BC from the
 true state scores more than three times higher than BC from pixels. Learning to see costs data. Starting the CNN from
-the state reader recovers most of this gap. With frozen DINOv3, middle-layer (block 3) features, which read the state
-best in our probes, beat a CNN trained from scratch, while a single CLS vector fails.
-So BC works best from a spatial map that already makes the state easy to read.
+the state reader recovers most of this gap. Frozen DINOv3 block-3 features, which read the state
+best in our probes, beat a CNN trained from scratch, while a single CLS vector fails: BC works best from a spatial map
+that already makes the state easy to read.
 
 \subsection{The policy learns a compact state}
 
@@ -59,7 +57,9 @@ So BC works best from a spatial map that already makes the state easy to read.
 training. Starting from random weights, the probe score rises steadily during BC, and chef location is learned first.
 PPO then raises the game score five times, up to the expert, yet the probe stays flat. The features hardly move:
 after PPO they are still 95\% similar to the end of BC (linear CKA~\cite{kornblith2019similarity}). PPO gets better
-by \emph{using} the features differently, not by seeing more.
+by \emph{using} the features differently, not by seeing more. With PPO alone (a 64\,px Nature
+CNN~\cite{mnih2015dqn} on \texttt{cramped\_room}), the probe rises a little while the score climbs, then stays flat
+(\cref{fig:naturecnn}).
 
 \begin{figure}[t]
 \centering

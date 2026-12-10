@@ -1,3 +1,20 @@
+\section{PPO Without BC}
+\label{sec:app_nobc}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig/nature_cnn_probe_teammates.png}
+\caption{PPO alone, without BC: a 64\,px Nature CNN~\cite{mnih2015dqn} on \texttt{cramped\_room}, fixed camera,
+with the game score as the only reward. Top: game score. Bottom: linear probe on its features for all state labels
+and for the held item, with the state CNN and raw pixels as references.}
+\label{fig:naturecnn}
+\end{figure}
+
+\Cref{sec:policy} shows that PPO barely changes what a BC-trained encoder can read. \Cref{fig:naturecnn} checks the
+same with PPO alone, on a smaller kitchen where PPO can learn without demos. The probe rises a little while the score
+climbs from zero to 240 points, mostly for the held item, and then stays flat while the score stays at its best.
+So PPO adds little readable state even when it trains the encoder from scratch.
+
 \section{Rush Hour: More Seeds, Random Starts and Ablations}
 \label{sec:appendix}
 
@@ -72,7 +89,8 @@ seeds that cook both soups. $^\dagger$Improved or one-recipe random starts, $-$3
 putting an ordered ingredient in a pot, one order at a time first, or an auxiliary state loss. Each of these runs
 cooks only tomato or only onion soup, and so do three fine-tunes of a tomato-only run with three of the changes.
 $^\ddagger$Half of the training games swap the onion and tomato boxes; scored in the normal kitchen (730.4 in the
-swapped one).}
+swapped one). The scripted cooks are re-scored here with our code on the same 20 games; \cref{tab:rush} lists 734
+and 514 from the original evaluation, a gap well inside the game-to-game spread.}
 \label{tab:ablate}
 \end{table}
 
@@ -92,9 +110,18 @@ soup pays three times as much, so its expired onion orders cost little.
 \noindent\textbf{Reading the state is not the problem.} We probe the last feature vector of each pixel policy, as in
 \cref{sec:orders}, for the order tickets, the pots, what each chef holds and which soups are still needed. The
 tomato-only 224\,px policies read all of this as well as the ones that cook both soups (mean probe accuracy 0.74--0.78
-against 0.75--0.78). An auxiliary loss that predicts these labels from the policy's features raises the 64\,px probe
+against 0.75--0.78, \cref{fig:probescore}). An auxiliary loss that predicts these labels from the policy's features raises the 64\,px probe
 from about 0.62 to 0.90, but the policy still cooks only tomato soup. This fits \cref{sec:policy}: what a policy keeps
 follows what it does, and reading more does not change what it does.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig/app_probe_score.pdf}
+\caption{Linear-probe accuracy on each pixel policy's last feature vector (orders, pots, held items, soups still
+needed) against its score. At 224\,px the tomato-only policies read as well as the two that cook both soups; at
+64\,px the auxiliary state loss lifts the probe but not the score.}
+\label{fig:probescore}
+\end{figure}
 
 \subsection{Recovery test}
 
@@ -156,7 +183,15 @@ policies score between 712 and 742, so the score cannot show any of this.
 \noindent\textbf{Swapping the boxes.} To see whether the habit comes from the fixed kitchen, we swap the onion and
 tomato boxes in half of the training games (true state, three seeds, otherwise the same training). Policies trained
 only on the normal kitchen score near zero or below when the boxes are swapped, because most orders expire. The
-swap-trained policies score about as well in both kitchens as normal training does in one (\cref{tab:ablate}), and
+swap-trained policies score about as well in both kitchens as normal training does in one (\cref{fig:swap}), and
 after 13M steps they get out of the plates case in both kitchens (\cref{tab:recovery}). But they still spoil almost
 every pot that holds the other ingredient. Swapping the boxes turns ``onion on the left'' into ``use the nearest
 box''. It does not make the policy read the pot.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig/app_swap.pdf}
+\caption{Score in the normal kitchen and in the kitchen with the onion and tomato boxes swapped (20 games each).
+Normal training breaks down when the boxes move; swap training plays both kitchens about as well as the best rule.}
+\label{fig:swap}
+\end{figure}

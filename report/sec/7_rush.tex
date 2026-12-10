@@ -17,8 +17,7 @@ So far PPO matched the expert but never beat it, because the expert already serv
 build a setting where the expert is far from optimal. Can RL go beyond the teacher it imitated, and does that change
 what the encoder sees?
 
-\noindent\textbf{Rush hour.} We keep the kitchen and make the restaurant busier, as in the harder levels of the real
-game. Orders arrive twice as often and wait less than half as long. Tomato soup becomes a premium dish worth three
+\noindent\textbf{Rush hour.} We keep the kitchen and make the restaurant busier. Orders arrive twice as often and wait less than half as long. Tomato soup becomes a premium dish worth three
 times as much as onion soup. Orders now arrive faster than two chefs can cook, so a good player has to choose which
 orders to serve and which to let go. The teacher is the same order-aware expert as before, which does not know about
 prices.
@@ -54,35 +53,37 @@ scores far more than the teacher, while choosing orders by price helps only a li
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{fig/rush.pdf}
-\caption{Rush hour. Top: PPO score (20 games per checkpoint), starting from BC on the teacher. Bottom: linear probes
-on the policy CNN. The overall state stays flat while PPO trades counter items for held items.}
+\includegraphics[width=\linewidth]{fig/rush_combined.pdf}
+\caption{Rush hour. (a)~Probes on one pixel policy's CNN during PPO: the overall state stays flat while PPO trades
+counter items for held items. (b)~Score per seed (20 games), BC + PPO with random starts; ``harsher'': $-$60 per
+unordered soup or more random starts. (c)~Both chefs start with a plate and a pot one ingredient short (true state, 13M
+steps, 20 cases); swap training swaps the boxes in half the games.}
 \label{fig:rush}
 \end{figure}
 
 \noindent\textbf{RL goes well beyond its teacher.} BC copies the teacher poorly in this busy setting, but PPO quickly
-passes it (\cref{fig:rush}). After 3M steps it scores 39\% more than its teacher and about the same as the best scripted
+passes it (\cref{tab:rush}). After 3M steps it scores 39\% more than its teacher and about the same as the best scripted
 strategy (well inside the game-to-game spread), by serving more orders and letting fewer expire. It does not chase the
 expensive tomato soup: it serves both recipes in about the same mix as the teacher. Its gain comes from a better kitchen routine (\cref{sec:qual}).
 
 \noindent\textbf{Is the best rule beatable at all?} BC on the best rule gives a stronger start, but after PPO it ends
 where the teacher's run does (\cref{tab:rush}): RL decides the end point, the demos only the speed. PPO on the true
-state ends exactly at the best rule, so that rule is about as good as it gets here. With its most likely action, the
-pixel policy comes within 2\% (724), from pixels and a weak teacher.
+state ends exactly at the best rule, so that rule is about as good as it gets here.
 
-\noindent\textbf{This time PPO does change the encoder, by trading, not by adding.} In the normal kitchen PPO left the
-features almost untouched. Here the overall probe still stays flat, but its parts move in opposite directions
-(\cref{fig:rush}, bottom): the held item becomes easier to read while counter items fade. With one pot per recipe,
+\noindent\textbf{This time PPO does change the encoder, by trading, not by adding.} Unlike in the normal
+kitchen, the parts of the probe move in opposite directions, though the overall state stays flat
+(\cref{fig:rush}a): the held item becomes easier to read and counter items fade. With one pot per recipe,
 what a chef holds decides where it goes next, while spare items on counters do not matter. The trade happens in the
-first 0.3M steps; then the features stay fixed while the score keeps rising.
+first 0.3M steps; then the features stay fixed while the score keeps rising. Across the three PPO runs that start from the state CNN, the features change least in the normal kitchen and most in rush hour (linear CKA to the end of BC: 0.83,
+0.71, 0.67), yet the readable state never grows.
 
-\noindent\textbf{The harder the task, the more the features move.} Across the three PPO runs that start from the
-state CNN, the features change least in the normal kitchen, more with orders, and most in rush hour (linear CKA to the
-end of BC: 0.83, 0.71, 0.67). Still, most of the representation is kept and the
-readable state does not grow: RL reshapes what the compact representation focuses on, but does not turn it back into
-the full state.
+\noindent\textbf{Over seeds, PPO ties the best rule, but what it cooks is fragile.} With three seeds and random
+mid-game starts (\cref{sec:appendix}), every policy trained from the teacher's demos ties the best rule, from the true
+state and from 224\,px frames (\cref{fig:rush}b). At 64\,px, or with a harsher penalty or more random starts, every
+seed stops cooking onion soup, though it reads the kitchen as well as the others: training, not seeing, decides what a
+policy cooks.
 
-\noindent\textbf{More seeds and a stress test.} \Cref{sec:appendix} adds three seeds, random mid-game starts
-and ablations. What a policy cooks depends on its demos and training, not on what its encoder reads: an auxiliary
-loss that predicts the state improves the probe but not the play. PPO's routine is also a habit: in stuck situations
-that normal games never produce, it fills each pot with ``its'' ingredient even if the pot holds the other.
+\noindent\textbf{The routine is a habit.} When a game starts with both chefs holding a plate and a pot one
+ingredient short, PPO without random starts almost always stays stuck. With them and long training it gets out, but
+fills each pot with ``its'' ingredient even when the pot holds the other one (\cref{fig:rush}c). Swapping the boxes in
+half of the training games only turns this into ``use the nearest box'', and the score cannot show any of it.
