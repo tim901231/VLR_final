@@ -3,6 +3,18 @@
 
 \begin{figure*}[t]
 \centering
+\includegraphics[width=\textwidth]{fig/qual.pdf}
+\caption{Inside the policies. (a)~Linear probe readout on a test frame: green boxes are items read correctly, red
+dashed boxes are items read wrong. The policy CNN (started from the state CNN, after PPO) still sees the chefs and the
+soup by the serving window, but not the spare ingredients on the counters. (b)~Where the rush-hour PPO policy looks,
+from its own frame (it is the blue chef, carrying a soup): how much hiding each patch changes the action and the
+value. (c)~The two pots in the same rush-hour game for the teacher and for PPO. PPO uses one pot per recipe and keeps
+both pots busy.}
+\label{fig:qual}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
 \includegraphics[width=\textwidth]{fig/recovery_combined.pdf}
 \caption{The jam test (true state unless marked; 224\,px: 1.5M PPO steps). (a)~Share of cases where, with both chefs
 holding a plate, a pot that lacks one ingredient is filled (blue) or, if it holds the other ingredient, spoiled (red),

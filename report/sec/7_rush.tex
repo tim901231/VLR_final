@@ -1,18 +1,6 @@
 \section{Can RL Go Beyond Its Teacher?}
 \label{sec:rush}
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{fig/qual.pdf}
-\caption{Inside the policies. (a)~Linear probe readout on a test frame: green boxes are items read correctly, red
-dashed boxes are items read wrong. The policy CNN (started from the state CNN, after PPO) still sees the chefs and the
-soup by the serving window, but not the spare ingredients on the counters. (b)~Where the rush-hour PPO policy looks,
-from its own frame (it is the blue chef, carrying a soup): how much hiding each patch changes the action and the
-value. (c)~The two pots in the same rush-hour game for the teacher and for PPO. PPO uses one pot per recipe and keeps
-both pots busy.}
-\label{fig:qual}
-\end{figure*}
-
 \noindent\textbf{Rush hour.} So far the expert served almost every order, so PPO could not beat it. We now make the
 restaurant busier: orders arrive twice as often, wait less than half as long, and a tomato soup is worth three times
 an onion soup. Orders come faster than two chefs can cook, so a player must choose which ones to serve. The teacher

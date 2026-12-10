@@ -10,14 +10,16 @@ The `/workspace/overcook/...` paths are where the files live on the original GPU
 
 ## Hard rules
 - **Length: at most 6 pages, references excluded.** Check after every change (see Build). As of 2026-12-09 (after
-  Secs. 6-8 were reorganised and Sec. 8 "Can the Policy Get Unstuck?" got its full-width Fig. 6) the main text is
-  **about 40 lines over**: the last lines of Sec. 9 and the whole conclusion run onto page 7 before the references
-  (about 15 lines over before Sec. 8 was split out, 11 before the policy-team edits of that day). The overflow still
-  needs a cut. Every teammate addition must come with an equal cut. Candidates, in order: shorten the intro findings
-  list, the DINOv3 paragraph in Sec. 5, the Setup paragraph in Sec. 6, the last sentences of "How PPO beats its
-  teacher" in Sec. 9 (they repeat Sec. 7), or move "Recipes" (Sec. 7) to the appendix. Both full-width figures,
-  `fig/qual.pdf` (Fig. 4, defined at the top of `sec/7_rush.tex`) and `fig/recovery_combined.pdf` (Fig. 6, top of
-  `sec/7b_recovery.tex`), land at the top of page 6. If they float past the references, move their definitions earlier.
+  LucyTuan's shorter Sec. 3, which made main fit 6 pages, was merged with the Secs. 6-8 reorganisation and the new
+  Sec. 8 "Can the Policy Get Unstuck?" with its full-width Fig. 6) the main text is **about 15 lines over**: the end
+  of the conclusion's first paragraph, Limitations and Future work run onto page 7 before the references. The
+  overflow still needs a cut. Every teammate addition must come with an equal cut. Candidates, in order: shorten the
+  intro findings list, the DINOv3 paragraph in Sec. 5, the Setup paragraph in Sec. 6, the last sentences of "How PPO
+  beats its teacher" in Sec. 9 (they repeat Sec. 7), or move "Recipes" (Sec. 7) to the appendix.
+  Float layout: Table 5 with Fig. 4 (`rush_combined`, inside the table float) lands on page 5 next to Sec. 7; both
+  full-width figures, `fig/qual.pdf` (Fig. 5) and `fig/recovery_combined.pdf` (Fig. 6), are defined at the top of
+  `sec/7b_recovery.tex` so that they land at the top of page 6 next to Sec. 9. If Sec. 7 or 8 moves by a column, check
+  this again (defining `qual` in `sec/7_rush.tex` puts it on page 5 and pushes Table 5 to page 6).
 - **Paragraph titles** are short topic labels ("Setup.", "Order probe.", "Score.", "Jam test."); the claim goes in the
   paragraph's first sentence, not in the title.
 - **Few numbers in the text.** Numbers live in tables and figures. In the text, say it in words ("more than three times
@@ -55,8 +57,9 @@ sec/4_state.tex     Q1: reading the state, camera table
 sec/5_policy.tex    Q2: policy comparison table, probe-over-training curve, per-attribute probe
 sec/6_orders.tex    orders: probe on the policy's last feature vector, ticket test
 sec/7_rush.tex      Sec. 7, rush hour: setting, training (random starts defined here), score over seeds, features,
-                    recipes (also holds the fig/qual figure*)
-sec/7b_recovery.tex Sec. 8, "Can the Policy Get Unstuck?": jam test, random starts, wrong ingredients (Fig. 6)
+                    recipes (Table 5 + Fig. 4)
+sec/7b_recovery.tex Sec. 8, "Can the Policy Get Unstuck?": jam test, random starts, wrong ingredients (Fig. 6);
+                    also holds the fig/qual figure* (Fig. 5, used by Secs. 7 and 9) so that it lands on page 6
 sec/8_qual.tex      Sec. 9, qualitative results: probe readout, occlusion maps, pot timeline (Fig. qual)
 sec/9_conclusion.tex  Sec. 10 (file names keep the old numbers)
 sec/A_rush_ablations.tex  appendix after the references (does not count toward the 6 pages): A game settings and kitchen
@@ -118,9 +121,9 @@ for p in 1 2 3 4 5 6 7; do pdftotext -f $p -l $p main.pdf - | grep -q "^Referenc
 | `render_compare_still.png` | `make_render_compare.py` (old Fig. 1, no longer used) |
 | `attr_probe.pdf`, `probe_curve.pdf` | `make_report_figs.py` |
 | `rush.pdf` | `make_report_figs.py rush` (no longer in the paper; its probe panel is panel (a) of `rush_combined.pdf`) |
-| `rush_combined.pdf` (Fig. 5), `app_probe_score.pdf`, `app_swap.pdf`, `app_tasks.pdf`, `app_onion.pdf` (appendix) | `scope2/analysis/make_rush_omni_figs.py` (needs matplotlib; reads `scope2/experiments/rl_soup_rush/` and `scope2/experiments/rush_omni/`). Fig. 5 sits inside the Table 5 float (`\captionof`) so it does not leave a float-only column on page 6 |
+| `rush_combined.pdf` (Fig. 4), `app_probe_score.pdf`, `app_swap.pdf`, `app_tasks.pdf`, `app_onion.pdf` (appendix) | `scope2/analysis/make_rush_omni_figs.py` (needs matplotlib; reads `scope2/experiments/rl_soup_rush/` and `scope2/experiments/rush_omni/`). Fig. 4 sits inside the Table 5 float (`\captionof`) so it does not leave a float-only column on page 6 |
 | `recovery_combined.pdf` (Fig. 6, Sec. 8), `stuck_strip_long.pdf` (appendix) | `scope2/analysis/make_stuck_strip.py render` (project venv + the checkpoints in `runs/rush_omni`, Pang-Chi's machine), then `combined` / `draw --long` (matplotlib). `stuck_strip.pdf` (old Fig. 4 d-f) is no longer used |
 | `app_kitchens.pdf`, `app_random_starts.pdf` (appendix) | `scope2/analysis/make_app_figs.py render`, then `draw` |
-| `qual.pdf` | `make_qual_figs.py combined` (caches probe predictions and 20 rush games in `fig/qual_cache/`; `readout`, `saliency`, `timeline` make single panels and print the numbers used in Sec. 9) |
+| `qual.pdf` (Fig. 5) | `make_qual_figs.py combined` (caches probe predictions and 20 rush games in `fig/qual_cache/`; `readout`, `saliency`, `timeline` make single panels and print the numbers used in Sec. 9) |
 | `rl_probe_curve.png`, `rl_order_curve.png` | old slide versions, no longer used in the paper |
 | `motivation_teammates.png`, `nature_cnn_probe_teammates.png` | extracted from the team slides. Teammates should replace them with their own source figures. `nature_cnn_probe_teammates.png` is Fig. 9 in App. C (PPO without BC); its run folder kept only the final checkpoint (`checkpoints/nature_sparse_cramped_room.pt`), so the probe curve cannot be recomputed from this repo |
