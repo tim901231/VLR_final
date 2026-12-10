@@ -3,7 +3,7 @@
 
 We first ask whether the game state can be read from a single frame at all. We compare three encoders, all with a
 28$\times$28 feature map on 224\,px frames: a small CNN trained from scratch, a frozen
-DINOv3-B~\cite{simeoni2025dinov3}, and raw 8$\times$8 pixel patches with no network. A small transformer
+DINOv3-B~\cite{simeoni2025dinov3} (block-3 features), and raw 8$\times$8 pixel patches with no network. A small transformer
 decoder~\cite{carion2020detr} with one query per kitchen tile reads the feature map and predicts each tile's labels.
 It is not told where the tiles are in the image, just like a policy.
 
@@ -38,11 +38,10 @@ put most chefs on the wrong tile. Each tile query has learned \emph{where} its t
 
 \noindent\textbf{A moving camera forces real reading.} Trained on the follow camera, the CNN and DINOv3 are again
 almost perfect. The difference shows on the fixed view, which they never saw: the CNN keeps most of its score, while
-DINOv3 and raw pixels fall much further. The CNN has learned to find tiles from counters, floor and walls. Unseen
-kitchens remain hard, because ten training kitchens are not enough variety. With known tile positions and 400
-generated kitchens for training, the same CNN reaches 0.97 on unseen kitchens. We call it the \emph{state CNN}
+DINOv3 and raw pixels fall much further.  Unseen
+kitchens remain hard. Given the tile positions and trained on 400 generated kitchens, the same CNN reaches 0.97 on
+unseen kitchens; we did not test which of the two changes matters more. We call it the \emph{state CNN}
 and use it as a reference.
 
-\noindent\textbf{Answer to question 1.} Yes, a vision encoder \emph{can} learn the game state, if training includes
-camera motion and enough kitchens. So we train our policies with the follow camera and this CNN design. The next
-question is whether a policy, which is never told the state, learns it.
+\noindent\textbf{Answer to question 1.} Yes, a vision encoder \emph{can} learn the game state of the kitchens it trained on, if
+training includes camera motion. So we train our policies with the follow camera and this CNN design.

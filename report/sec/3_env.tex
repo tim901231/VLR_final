@@ -5,16 +5,16 @@
 prediction through spatial shortcuts. To make state reading a vision problem, we render the kitchen in 3D with
 perspective, lighting, and occlusion (\cref{fig:teaser}). We support two camera modes: a fixed camera covering the
 entire kitchen and a follow camera tracking the midpoint of the chefs and zooming out as they move apart. The renderer
-runs at approximately 2{,}000 FPS on the GPU. Each chef receives a 224$\times$224 RGB frame per step, with consistent
+runs at approximately 2{,}000 FPS on the GPU. By default, each chef receives a 224$\times$224 RGB frame per step, with consistent
 colors distinguishing itself from its partner. Both chefs share the same policy.
 
 \noindent\textbf{Customer orders.} We extend the original game with onion and tomato soup orders, displayed as tickets
 with their remaining time. This requires policies to decide not only how to cook but also what to cook. The order
-queue is randomized across games, and rewards depend on fulfilling orders rather than simply serving soups
-(\cref{sec:app_settings}).
+queue is randomized across games. A soup pays 20 points only if it fills an open order (plus small bonuses for speed and
+for serving the oldest order first); an order that runs out or a soup nobody ordered costs 10.
 
 \noindent\textbf{Kitchens and state labels.} For state prediction, we use 43{,}492 frames from human gameplay across
 10 Overcooked-AI kitchens~\cite{carroll2019utility}, with three additional kitchens held out for evaluation. Policy
-experiments primarily use \emph{soup rush}, a new 9$\times$5 kitchen with onion and tomato boxes on opposite sides.
+experiments primarily use \texttt{soup\_rush}, a new 9$\times$5 kitchen with onion and tomato boxes on opposite sides.
 Per-tile labels describe chef positions, orientations, held items, counter items, pot contents, status, and cooking
 progress. Our \emph{state score} averages chef-location accuracy and the F1 scores of the remaining attributes.

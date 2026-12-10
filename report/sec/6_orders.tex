@@ -5,7 +5,7 @@ The kitchen state is not everything a chef needs: with customer orders, which so
 A policy that keeps what it acts on should keep them.
 
 \noindent\textbf{Setup.} We train BC (from the state CNN) on 100 games of an order-aware expert that cooks the
-oldest open order, then PPO with the order reward. We probe the last 256-d feature vector, right before the action
+oldest open order, then PPO on the order score (\cref{sec:env}). We probe the last 256-d feature vector, right before the action
 head, on new frames where the tickets do not always match what is cooking (a probe on the CNN map would be too easy:
 the ticket is on the screen).
 
@@ -28,9 +28,8 @@ order-aware expert (teacher) & 462.9 & 0.0 \\
 \end{table}
 
 \noindent\textbf{Order probe.} The policy keeps the next orders, but not their timers. After BC a linear probe reads
-the recipe of the oldest ticket almost perfectly, and after PPO perfectly; the second ticket is kept too. The time left
-is barely kept, which fits a policy that serves orders one by one and has no reason to hurry. The untrained network already passes the
-tickets through, since they are on the screen; early BC removes them and learns them back once the orders matter for
+the recipe of the oldest ticket almost perfectly, and after PPO perfectly; the second ticket is kept too. The time left is barely kept. Before BC, the network (the state CNN with untrained layers on top) already passes
+the tickets through, since they are on the screen; early BC removes them and learns them back once the orders matter for
 the actions: information is kept when it is useful.
 
 \noindent\textbf{Ticket test.} A probe only shows that the information is there. To check that the

@@ -131,7 +131,7 @@ def rush_combined():
     fig = plt.figure(figsize=(3.35, 1.13), dpi=300)
     gs = fig.add_gridspec(1, 2, width_ratios=[1.0, 1.08], wspace=0.55)
     a2 = fig.add_subplot(gs[0, 0]); c = fig.add_subplot(gs[0, 1]); d = None
-    best = ex["expert_hold"]["return"]
+    best = res["best_rule"]["score"]  # the best rule on the same 20 test games as the seeds in panel (b)
     # (a) probes over PPO steps, the teacher-BC pixel run
     pk = sorted([k for k in pr if "ppo_u" in k], key=upd)
     PX = [0] + [upd(k) * 6400 / 1e6 for k in pk]

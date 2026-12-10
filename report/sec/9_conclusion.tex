@@ -10,8 +10,8 @@ this representation. To beat its teacher, it finds a better routine, follows it 
 the full state. Training, not seeing, decides which soups it cooks. For vision agents, predicting the full game state, a common auxiliary task, may not be needed;
 varied views and a signal about which details matter seem more important.
 
-\noindent\textbf{Limitations.} Most policy results come from one kitchen and one seed per run. Our probes are linear,
-so information stored in a non-linear way looks ``dropped''. Unseen kitchens are still hard to read without known tile positions.
+\noindent\textbf{Limitations.} Most policy results come from one kitchen, many from one seed. Our probes are linear,
+so information stored in a non-linear way looks ``dropped''. Unseen kitchens need tile positions and more kitchens.
 
 \noindent\textbf{Future work.} Even in rush hour, a simple hand-written rule reached the best score, so in a small,
 fixed kitchen it is still hard to find a setting that no script solves well. Kitchens that change every game, or

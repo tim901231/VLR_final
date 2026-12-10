@@ -24,13 +24,12 @@ tomatoes (d).}
 \label{fig:recovery}
 \end{figure*}
 
-\noindent\textbf{Jam test.} Normal games almost never jam the kitchen, so we build jams and start games from them with
-100 steps left (\cref{fig:recovery}, \cref{sec:appendix}). Either both chefs hold a plate while a pot lacks one
+\noindent\textbf{Jam test.} Normal games almost never jam the kitchen, so we build jams and start games from them with 100 steps left (\cref{fig:recovery}). Either both chefs hold a plate while a pot lacks one
 ingredient, or both hold an ingredient while a finished soup waits. To get out, a chef must put down what it holds.
 
 \noindent\textbf{Random starts.} Without them, PPO stays stuck in about 9 of 10 cases where both chefs hold a plate,
-even after 13M steps (\cref{fig:recovery}b). With them, it also trains from mid-game states and gets out
-(\cref{fig:recovery}c), but slowly: after 13M steps from the true state, 1.5M from 224\,px frames.
+even after 13M steps (\cref{fig:recovery}b). With them it gets out
+(\cref{fig:recovery}c): within 1.5M steps from 224\,px frames, but only after 13M steps from the true state.
 
 \noindent\textbf{Wrong ingredients.} The policies that get out follow a habit. They fill each pot from the box on its
 side (onion left, tomato right), whatever the pot holds, and so spoil almost every pot that holds the other
