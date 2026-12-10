@@ -15,7 +15,9 @@ agent need to learn to cook?
 3. **Can RL beat its teacher?** In "rush hour" the scripted teacher is far from the best rule. PPO from pixels beats the
    teacher by 39% and ties the best hand-written rule. It finds the rule's routine itself (one pot per recipe), and it
    changes the encoder only by trading details. PPO on the true state ends exactly at the best rule (735 vs 734), so
-   that rule is near the ceiling of this kitchen; pixel PPO gets within 2% with argmax actions (724). (Secs. 7–8)
+   that rule is near the ceiling of this kitchen; pixel PPO gets within 2% with argmax actions (724). (Secs. 7 and 9)
+4. **How solid is what it learns?** With random starts the win holds over seeds, but what it cooks is fragile, and
+   the way out of a jammed kitchen is a habit (each pot filled from the box on its side). (Sec. 8)
 
 ## Layout
 ```
@@ -62,7 +64,7 @@ Checkpoints and demos are not in git (too large). Rerun a pipeline to regenerate
 | `*_hold` | rush hour, BC from the best rule, PPO 3M | `pipeline_hold.sh` | `play20_hold.json`, `rush_behaviour_hold.json` |
 | `bc_state_rush` -> `ppo_state_rush` | rush hour with the true state + ticket planes, PPO 3M | `pipeline_rush_state.sh` | `play20_state_rush.json`, `play20_rush_argmax.json` |
 | best-action eval | final pixel PPO policies scored with argmax actions | `analysis/rl_ckpt_play.py --deterministic` | `play20_rush_argmax_pixel.json` |
-| rush hour, 3 seeds + random starts (OmniReset), ablations, recovery test, box swap | run on Pang-Chi's machine in `runs/rush_omni/` (gitignored; `jobs_*.txt`, `compile_results.py`, `recovery_test.py`, `swap_eval.py`, `probe_study.py`) | -- | copied to `scope2/experiments/rush_omni/`: `results.json`, `recovery.json`, `swap.json`, `swap_scripted.json` (scripted cooks in both kitchens), `general.json` (six-kitchen policy), `probes.json`, `probe_corr.json` (report Sec. 7 and the appendix) |
+| rush hour, 3 seeds + random starts (OmniReset), ablations, recovery test, box swap | run on Pang-Chi's machine in `runs/rush_omni/` (gitignored; `jobs_*.txt`, `compile_results.py`, `recovery_test.py`, `swap_eval.py`, `probe_study.py`) | -- | copied to `scope2/experiments/rush_omni/`: `results.json`, `recovery.json`, `swap.json`, `swap_scripted.json` (scripted cooks in both kitchens), `general.json` (six-kitchen policy), `probes.json`, `probe_corr.json` (report Secs. 7–8 and the appendix) |
 
 Rush-hour rule flags (all rush runs): `--order-interval 15 --order-patience 60 --order-values tomato=60 --order-expire-penalty 10 --order-tip-step 4`.
 
@@ -76,9 +78,9 @@ Rush-hour rule flags (all rush runs): `--order-interval 15 --order-patience 60 -
 | `rush_behaviour.py` | what each player serves in rush hour (tomato share, expired, wrong) |
 | `make_report_figs.py` | paper figures: `attr_probe`, `probe_curve`, `rush` |
 | `make_rush_omni_figs.py` | paper figures from the rush-hour seeds / recovery results: `rush_combined` (Fig. 5), appendix `app_probe_score`, `app_swap`, `app_tasks` (every task vs its best scripted cook), `app_onion`; paths are relative to the repo |
-| `make_stuck_strip.py` | Fig. 4 (d-f) and the appendix strip: real recovery-test cases rendered as annotated frames (`render` needs the rush_omni checkpoints, `draw` needs matplotlib) |
+| `make_stuck_strip.py` | real recovery-test cases rendered as annotated frames. `render` (needs the rush_omni checkpoints) caches them; `combined` draws Fig. 6 `recovery_combined` (Sec. 8: jam-test chart from `recovery.json`/`swap.json` + three frames); `draw --long` draws the appendix strip (`draw` alone redraws the old, unused `stuck_strip`) |
 | `make_app_figs.py` | appendix kitchen maps and random-start examples (`render` with the project venv, then `draw`) |
-| `make_qual_figs.py` | Fig. qual (`combined`) + the Sec. 8 numbers (`readout`, `timeline`) |
+| `make_qual_figs.py` | Fig. qual (`combined`) + the Sec. 9 numbers (`readout`, `timeline`) |
 | `make_teaser.py` | Fig. 1 |
 | `make_web_videos.py`, `make_rl_videos.py`, `make_render_compare.py` | videos for the project page |
 | `procgen.py`, `render_dataset.py`, `soup_rush_data.py`, `probe.py`, `eval3d.py`, `box_free.py`, `run*.sh` | Q1: generated kitchens, labelled 3D datasets, state readers, camera experiments (Sec. 4 table) |

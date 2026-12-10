@@ -156,9 +156,70 @@ def draw_stage(long=False):
     print("wrote", name)
 
 
+def recovery_rows():
+    """Jam-test shares per kind of training, from scope2/experiments/rush_omni (means over seeds)."""
+    import json
+    D = os.path.join(REPO, "scope2", "experiments", "rush_omni")
+    rec = {r["run"]: r for r in json.load(open(os.path.join(D, "recovery.json")))["rows"]}
+    sw = {(r["run"], r["kitchen"]): r for r in json.load(open(os.path.join(D, "swap.json")))["rows"]}
+    s3 = lambda b: [rec[b], rec[b + "_s2"], rec[b + "_s3"]]  # noqa: E731
+    groups = [("no random starts, 3M", s3("A_bc_noomni")), ("no random starts, 13M", [rec["H_cont_A_noomni"]]),
+              ("random starts, 3M", s3("C_bc_omni_full")), ("random starts, 13M", [rec["G_cont_C_omni_full"]]),
+              ("224 px, random starts", s3("X224_bc_omni_amp")),
+              ("boxes swapped, 13M", [sw[("SWAP_G_s%d" % k, "normal")] for k in (1, 2, 3)])]
+    m = lambda rs, k, n: 100 * float(np.mean([r[k] for r in rs])) / n  # noqa: E731
+    return [(lab, m(rs, "plates_usual_ok", 20), m(rs, "plates_other_spoiled", 20), m(rs, "ready_taken", 40))
+            for lab, rs in groups]
+
+
+def combined_stage():
+    """Sec. 8 figure (fig/recovery_combined): (a) the jam-test chart, (b-d) the three annotated frames."""
+    import pickle
+    d = pickle.load(open(CACHE, "rb"))
+    col = {"bad": BAD, "good": GOOD, "ink2": INK2}
+    BLUE, RED, GREY, GRID = "#257de0", "#d9534f", "#b4b4b4", "#e6e6e6"
+    fig = plt.figure(figsize=(6.9, 1.06), dpi=300)
+    gs = fig.add_gridspec(1, 4, width_ratios=[1.3, 1, 1, 1], wspace=0.04)
+    ax = fig.add_subplot(gs[0, 0])
+    rows = recovery_rows()
+    y = np.arange(len(rows))[::-1]
+    h = 0.27
+    for j, (key, c, lab) in enumerate([(1, BLUE, "usual ingredient: filled"), (2, RED, "other ingredient: spoiled"),
+                                       (3, GREY, "finished soup: taken out")]):
+        ax.barh(y + (1 - j) * h, [r[key] for r in rows], h * 0.9, color=c, label=lab, zorder=3)
+    ax.set_yticks(y); ax.set_yticklabels([r[0] for r in rows], fontsize=5.4)
+    ax.set_xlim(0, 100); ax.set_xticks([0, 50, 100]); ax.set_xticklabels(["0", "50", "100%"], fontsize=5.2)
+    ax.set_ylim(-0.5, len(rows) - 0.5)
+    ax.grid(axis="x", color=GRID, lw=0.5, zorder=0); ax.tick_params(length=0, pad=1.5)
+    ax.spines[["top", "right"]].set_visible(False); ax.spines[["left", "bottom"]].set_color("#bbbbbb")
+    ax.set_title("(a) jam test, share of cases", fontsize=6.0, color=INK, loc="left", pad=2)
+    # the top rows (no random starts) have short bars: the legend sits there
+    ax.legend(frameon=False, fontsize=5.0, loc="upper right", bbox_to_anchor=(1.0, 1.02), handlelength=0.9,
+              handletextpad=0.3, labelspacing=0.15, borderaxespad=0.1)
+    heads = ["(b) no random starts", "(c) random starts", "(d) random starts, tomato pot"]
+    for i, (p, head) in enumerate(zip(d["short"], heads)):
+        a = fig.add_subplot(gs[0, i + 1])
+        a.imshow(shrink(p["img"], 0.55), extent=(0, p["img"].shape[1], p["img"].shape[0], 0))
+        notes = [n for n in p["notes"] if n[1] != "holds a plate"]
+        for (u, v), text, c, dx, dy in notes:
+            a.annotate(text, (u, v), xytext=(u + dx, v + dy), fontsize=5.0, color=col[c], ha="center", va="center",
+                       bbox=dict(boxstyle="round,pad=0.2", fc="white", ec=col[c], lw=0.5, alpha=0.92),
+                       arrowprops=dict(arrowstyle="-|>", color=col[c], lw=0.7, shrinkA=0, shrinkB=2, mutation_scale=5))
+        a.set_title(head, fontsize=6.0, color=INK, loc="left", pad=2)
+        a.axis("off")
+    fig.subplots_adjust(left=0.142, right=0.997, top=0.885, bottom=0.1)
+    fig.savefig(os.path.join(OUT, "recovery_combined.pdf"), dpi=200)
+    fig.savefig(os.path.join(OUT, "recovery_combined.png"), dpi=300)
+    plt.close(fig)
+    for r in rows:
+        print(f"{r[0]:24s} usual right {r[1]:5.1f}%  other spoiled {r[2]:5.1f}%  soup taken {r[3]:5.1f}%")
+    print("wrote recovery_combined")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["render", "draw"], help="render: project venv (game + renderer); draw: matplotlib")
+    ap.add_argument("stage", choices=["render", "draw", "combined"],
+                    help="render: project venv (game + renderer); draw / combined: matplotlib")
     ap.add_argument("--long", action="store_true")
     A = ap.parse_args()
-    render_stage() if A.stage == "render" else draw_stage(long=A.long)
+    {"render": render_stage, "draw": lambda: draw_stage(long=A.long), "combined": combined_stage}[A.stage]()

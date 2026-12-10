@@ -3,28 +3,21 @@
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{fig/qual.pdf}\\[4pt]
-\includegraphics[width=\textwidth]{fig/stuck_strip.pdf}
+\includegraphics[width=\textwidth]{fig/qual.pdf}
 \caption{Inside the policies. (a)~Linear probe readout on a test frame: green boxes are items read correctly, red
 dashed boxes are items read wrong. The policy CNN (started from the state CNN, after PPO) still sees the chefs and the
 soup by the serving window, but not the spare ingredients on the counters. (b)~Where the rush-hour PPO policy looks,
 from its own frame (it is the blue chef, carrying a soup): how much hiding each patch changes the action and the
 value. (c)~The two pots in the same rush-hour game for the teacher and for PPO. PPO uses one pot per recipe and keeps
-both pots busy. (d--f)~A jam: both chefs hold a plate and a pot lacks one tomato (true state, 13M PPO steps).
-Without random starts nobody puts a plate down (d); with them a chef does and fills the pot (e), but adds onion to
-tomatoes (f).}
+both pots busy.}
 \label{fig:qual}
 \end{figure*}
 
-So far PPO matched the expert but never beat it, since the expert already serves almost every order. We now make
-the expert far from optimal and ask three questions: does PPO beat its teacher, what changes inside it, and how solid
-is what it learns?
-
-\noindent\textbf{Rush hour.} We keep the kitchen and make the restaurant busier: orders arrive twice as often, wait
-less than half as long, and a tomato soup is worth three times an onion soup. Orders now come faster than two chefs
-can cook, so a player must choose which orders to serve. The teacher is the same order-aware expert as before: it
-serves the oldest ticket first and ignores prices. A rule that simply keeps both pots busy, one pot per recipe,
-scores far more (\cref{tab:rush}); we call it the best rule.
+\noindent\textbf{Rush hour.} So far the expert served almost every order, so PPO could not beat it. We now make the
+restaurant busier: orders arrive twice as often, wait less than half as long, and a tomato soup is worth three times
+an onion soup. Orders come faster than two chefs can cook, so a player must choose which ones to serve. The teacher
+still serves the oldest ticket first and ignores prices. A rule that keeps both pots busy, one pot per recipe, scores
+far more (\cref{tab:rush}); we call it the best rule.
 
 \begin{table}[t]
 \centering\small
@@ -49,34 +42,19 @@ true state: BC + PPO, 3M steps & 735 & 17.0 & 8.1 \\
 \label{tab:rush}
 \vspace{8pt}
 \includegraphics[width=\linewidth]{fig/rush_combined.pdf}
-\captionof{figure}{Rush hour. (a)~Probes on a pixel policy's CNN during PPO. (b)~Final score per seed; ``harsher'':
-$-$60 per unordered soup or more random starts.}
+\captionof{figure}{Rush hour. (a)~Probes on a pixel policy's CNN during PPO. (b)~Score per seed with random starts
+(\cref{sec:recovery}); ``harsher'': $-$60 per unordered soup or more random starts.}
 \label{fig:rush}
 \end{table}
 
 
-\noindent\textbf{PPO beats its teacher and ties the best rule.} BC copies the teacher poorly here, but PPO soon passes
-it: after 3M steps it scores 39\% more than its teacher and about as much as the best rule (\cref{tab:rush}), using
-the rule's own routine, which nobody showed it (\cref{fig:qual}c). Starting BC from the best rule changes only the
-speed, and PPO on the true state also ends at the rule, so it is close to the ceiling here. The win holds over
-three seeds, from the true state and from 224\,px frames, also with \emph{random starts}~\cite{yin2026omnireset}, where three in
-four training games start from a random mid-game state (\cref{fig:rush}b).
+\noindent\textbf{PPO beats its teacher and ties the best rule.} BC copies the teacher poorly here, but after 3M steps
+PPO scores 39\% more than its teacher and about as much as the best rule (\cref{tab:rush}), using the rule's routine,
+which nobody showed it (\cref{fig:qual}c). Starting BC from the best rule only makes this faster, and PPO on the true
+state also ends at the rule, so the rule is close to the ceiling here.
 
 \noindent\textbf{Inside, PPO trades details instead of adding state.} The overall probe stays flat during PPO, but
-its parts move apart (\cref{fig:rush}a): the held item becomes easier to read and spare counter items fade, since what
-a chef holds now decides its next move. The features change more as the task gets harder (linear
+its parts move apart (\cref{fig:rush}a): the held item, which now decides the next move, becomes easier to read, and
+spare counter items fade. The features change more as the task gets harder (linear
 CKA to the end of BC: 0.83 in the normal kitchen, 0.71 with orders, 0.67 in rush hour), yet the readable state never
 grows.
-
-\noindent\textbf{What it cooks is set by training, not by seeing.} At 64\,px, or at 224\,px with a larger penalty for
-unordered soups or more random starts, every seed stops cooking onion soup (grey in \cref{fig:rush}b). They read the
-kitchen as well as two-soup policies, and an auxiliary loss~\cite{jaderberg2017unreal} that makes the encoder read far better does not
-help (\cref{sec:appendix}).
-
-\noindent\textbf{The routine is a habit.} Normal games never jam the kitchen, so we build jams: both chefs hold a
-plate while a pot lacks one ingredient. Trained without random starts, PPO stays stuck in about 9 of 10 such games
-(\cref{fig:qual}d). Trained with them for long enough, it always gets out (\cref{fig:qual}e), but it adds onion to the
-left pot and tomato to the right one whatever the pot holds, and spoils 19 of 20 pots that hold the other ingredient
-(\cref{fig:qual}f). Swapping the onion and tomato boxes in half of the training games only turns this into ``use the
-nearest box''. All these policies score the same in normal games: the score cannot see the
-habit~\cite{langosco2022goal}.

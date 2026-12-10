@@ -1,0 +1,32 @@
+\section{Random Starts and Recovery}
+\label{sec:recovery}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig/recovery_combined.pdf}
+\caption{The jam test (true state unless marked; 224\,px: 1.5M PPO steps). (a)~Share of cases where, with both chefs
+holding a plate, a pot that lacks one ingredient is filled (blue) or, if it holds the other ingredient, spoiled (red),
+and where a soup waiting while both chefs hold an ingredient is taken out (grey). (b--d)~Cases after 13M steps:
+without random starts nobody puts a plate down (b); with them a chef does and fills the pot (c), but adds onion to
+tomatoes (d).}
+\label{fig:recovery}
+\end{figure*}
+
+\emph{Random starts}~\cite{yin2026omnireset} begin three in four training games from a random mid-game state with 100
+steps left, so the policy also sees states its own play never reaches (\cref{sec:appendix}).
+
+\noindent\textbf{The win holds, the recipe does not.} With random starts the win over the teacher holds over three
+seeds, from the true state and from 224\,px frames (\cref{fig:rush}b). But at 64\,px, or at 224\,px with a larger
+penalty for unordered soups or more random starts, every seed stops cooking onion soup, though it reads the
+kitchen as well as two-soup policies. An auxiliary loss~\cite{jaderberg2017unreal} that makes the encoder read far
+better does not help: training, not seeing, sets what it cooks.
+
+\noindent\textbf{Random starts teach the way out, slowly.} Normal games almost never jam the kitchen, so we build jams
+(\cref{fig:recovery}). Without random starts PPO stays stuck in about 9 of 10 cases where both chefs hold a plate,
+even after 13M steps (\cref{fig:recovery}b). With them it gets out (\cref{fig:recovery}c), after 13M steps from the
+true state, 1.5M from 224\,px frames.
+
+\noindent\textbf{The way out is a habit.} These policies fill each pot from the box on its side (onion left, tomato
+right), whatever the pot holds, and so spoil almost every pot that holds the other ingredient (\cref{fig:recovery}d).
+Swapping the onion and tomato boxes in half of the training games only turns this into ``use the nearest box''. All
+these policies score the same in normal games: the score cannot see the habit~\cite{langosco2022goal}.

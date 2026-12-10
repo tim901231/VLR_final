@@ -116,7 +116,7 @@ def swap_scores():
 
 def rush_combined():
     """Sec. 7 figure: (a) linear probes over PPO training for the single teacher-BC pixel run (bottom panel of the old
-    fig/rush.pdf, from scope2/experiments/rl_soup_rush), (b) score per seed and (c) the plates recovery test."""
+    fig/rush.pdf, from scope2/experiments/rl_soup_rush) and (b) score per seed (random starts)."""
     import re
     RS = os.path.join(HERE, "..", "experiments", "rl_soup_rush")
     KEY = "/workspace/overcook/rl_soup_rush"  # result files are keyed by the GPU-box paths
